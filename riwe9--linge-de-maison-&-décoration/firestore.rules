@@ -1,0 +1,97 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny all unknown collections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Helper functions
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email in ['amentech1312@gmail.com', 'admin@riwaq.tn', 'admin@daralyssa.tn']
+      );
+    }
+
+    // Catalog Products: Public read, Admin write
+    match /products/{productId} {
+      allow read: if isValidId(productId);
+      allow create, update, delete: if isAdmin() && isValidId(productId);
+    }
+
+    // Categories: Public read, Admin write
+    match /categories/{categoryId} {
+      allow read: if isValidId(categoryId);
+      allow create, update, delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    // Promotions: Public read, Admin write
+    match /promotions/{promoId} {
+      allow read: if isValidId(promoId);
+      allow create, update, delete: if isAdmin() && isValidId(promoId);
+    }
+
+    // Store Settings: Public read, Admin write
+    match /settings/{settingId} {
+      allow read: if isValidId(settingId);
+      allow create, update, delete: if isAdmin() && isValidId(settingId);
+    }
+
+    // Orders:
+    // - Customers can create Cash on Delivery orders (verified payload, initial status = 'pending')
+    // - Customers can read their own orders
+    // - Admins can read, update status, and manage all orders
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isAdmin() ||
+        (isSignedIn() && existing().userId == request.auth.uid)
+      );
+      
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      allow create: if isValidId(orderId) &&
+        incoming().clientName is string && incoming().clientName.size() <= 150 &&
+        incoming().phone is string && incoming().phone.size() <= 30 &&
+        incoming().governorate is string && incoming().governorate.size() <= 100 &&
+        incoming().address is string && incoming().address.size() <= 500 &&
+        incoming().total is number && incoming().total > 0 &&
+        incoming().status == 'pending' &&
+        incoming().paymentMethod == 'cod';
+
+      allow update: if isValidId(orderId) && isAdmin();
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    // Reviews: Public read, authenticated users create, Admin delete
+    match /reviews/{reviewId} {
+      allow read: if isValidId(reviewId);
+      allow create: if isSignedIn() && isValidId(reviewId) &&
+        incoming().rating is number && incoming().rating >= 1 && incoming().rating <= 5 &&
+        incoming().comment is string && incoming().comment.size() <= 1000;
+      allow update, delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    // Admins collection: Only root admin can read/write
+    match /admins/{adminId} {
+      allow read, write: if isAdmin();
+    }
+  }
+}
