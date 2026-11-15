@@ -126,6 +126,26 @@ export interface Promotion {
   usageCount?: number;
 }
 
+export interface StoreThemeConfig {
+  presetId: string;
+  bgPrimary: string;
+  bgSecondary: string;
+  cardBg: string;
+  borderColor: string;
+  textPrimary: string;
+  textMuted: string;
+  accentColor: string;
+  accentSoft: string;
+  ctaBg: string;
+  ctaText: string;
+  footerBg: string;
+  footerText: string;
+  headingFont: 'serif' | 'sans';
+  radiusStyle: 'rounded' | 'soft' | 'sharp';
+  heroImageFit: 'contain' | 'cover';
+  heroFrameBg: string;
+}
+
 export interface StoreSettings {
   storeName: string;
   storeTagline: string;
@@ -151,6 +171,135 @@ export interface StoreSettings {
   termsText?: string;
   returnPolicyText?: string;
   firebaseConfigured?: boolean;
+  siteSections?: SiteSectionsConfig;
+  theme?: StoreThemeConfig;
+}
+
+export interface TestimonialItem {
+  id: string;
+  author: string;
+  location: string;
+  rating: number;
+  comment: string;
+  commentAr?: string;
+  visible: boolean;
+}
+
+export interface ReassuranceItem {
+  id: string;
+  icon: 'truck' | 'banknote' | 'sparkles' | 'headset';
+  title: string;
+  titleAr?: string;
+  description: string;
+  descriptionAr?: string;
+  visible: boolean;
+}
+
+export interface CustomSection {
+  id: string;
+  eyebrow?: string;
+  eyebrowAr?: string;
+  title: string;
+  titleAr?: string;
+  body: string;
+  bodyAr?: string;
+  ctaLabel?: string;
+  ctaLabelAr?: string;
+  ctaCategorySlug?: string;
+  backgroundStyle: 'cream' | 'sand' | 'white' | 'dark';
+  visible: boolean;
+}
+
+export interface SiteSectionsConfig {
+  topBar: {
+    visible: boolean;
+    deleted?: boolean;
+    textFr: string;
+    textAr: string;
+    mobileTextFr: string;
+    mobileTextAr: string;
+  };
+  heroBanner: {
+    visible: boolean;
+    deleted?: boolean;
+    badgeText: string;
+    badgeTextAr: string;
+    trustText: string;
+    trustTextAr: string;
+    imageTagLeft: string;
+    imageTagLeftAr: string;
+    imageTagRight: string;
+    imageTagRightAr: string;
+    showFloatingCard: boolean;
+    floatingCardTitle: string;
+    floatingCardTitleAr: string;
+    floatingCardSubtitle: string;
+    floatingCardSubtitleAr: string;
+  };
+  reassuranceStrip: {
+    visible: boolean;
+    deleted?: boolean;
+    items: ReassuranceItem[];
+  };
+  categoriesSection: {
+    visible: boolean;
+    deleted?: boolean;
+    eyebrow: string;
+    eyebrowAr: string;
+    title: string;
+    titleAr: string;
+    subtitle: string;
+    subtitleAr: string;
+  };
+  catalogSection: {
+    visible: boolean;
+    deleted?: boolean;
+    eyebrow: string;
+    eyebrowAr: string;
+    title: string;
+    titleAr: string;
+  };
+  testimonialsSection: {
+    visible: boolean;
+    deleted?: boolean;
+    eyebrow: string;
+    eyebrowAr: string;
+    title: string;
+    titleAr: string;
+    subtitle: string;
+    subtitleAr: string;
+    items: TestimonialItem[];
+  };
+  footerSection: {
+    visible: boolean;
+    deleted?: boolean;
+    aboutDesc: string;
+    aboutDescAr: string;
+    newsletterVisible: boolean;
+    newsletterTitle: string;
+    newsletterTitleAr: string;
+    newsletterDesc: string;
+    newsletterDescAr: string;
+    bottomNote: string;
+  };
+  customSections: CustomSection[];
+}
+
+export interface StoreBackupPayload {
+  backupVersion: string;
+  appName: string;
+  exportedAt: string;
+  data: {
+    products: Product[];
+    categories: Category[];
+    orders: Order[];
+    promotions: Promotion[];
+    storeSettings: StoreSettings;
+    blogPosts?: BlogPost[];
+    contentPages?: ContentPage[];
+    mediaItems?: MediaItem[];
+    favorites?: string[];
+  };
 }
 
 export interface ProductFilterState {
@@ -174,4 +323,51 @@ export interface UserAccount {
   governorate?: string;
   address?: string;
   role: 'customer' | 'admin';
+}
+
+export interface AdminCredential {
+  id: string;
+  label: string;
+  identifier: string;
+  passwordHash?: string;
+  allowGoogleAuth: boolean;
+  isActive: boolean;
+  createdAt: string;
+  createdBy?: string;
+}
+
+// WordPress CMS & Content Management Types
+export interface BlogPost {
+  id: string;
+  title: string;
+  titleAr: string;
+  slug: string;
+  excerpt: string;
+  content: string;
+  coverImage: string;
+  category: string;
+  author: string;
+  publishedAt: string;
+  isPublished: boolean;
+  readTimeMinutes?: number;
+}
+
+export interface ContentPage {
+  id: string;
+  title: string;
+  titleAr: string;
+  slug: string;
+  content: string;
+  contentAr?: string;
+  isPublished: boolean;
+  updatedAt: string;
+}
+
+export interface MediaItem {
+  id: string;
+  name: string;
+  url: string;
+  type: string;
+  category: 'bedding' | 'bath' | 'decor' | 'sandals' | 'brand';
+  uploadedAt: string;
 }

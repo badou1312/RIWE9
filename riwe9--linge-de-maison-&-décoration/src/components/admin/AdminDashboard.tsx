@@ -21,7 +21,12 @@ import {
   Upload,
   RefreshCw,
   Database,
-  ArrowLeft
+  ArrowLeft,
+  Layout,
+  HardDrive,
+  KeyRound,
+  Palette,
+  FolderKanban
 } from 'lucide-react';
 import {
   Product,
@@ -44,9 +49,16 @@ import {
   deletePromotion,
   updateStoreSettings,
   getCustomers,
-  exportOrdersToCsv
+  exportOrdersToCsv,
+  syncLocalDataToFirestore
 } from '../../services/storeService';
 import { testConnection, isFirebaseConfigured, getActiveFirebaseConfig } from '../../firebase/config';
+import { isFirebaseSessionActive, loginWithGoogle } from '../../services/authService';
+import { SiteSectionsManager } from './SiteSectionsManager';
+import { BackupRestoreManager } from './BackupRestoreManager';
+import { AdminAccessManager } from './AdminAccessManager';
+import { ThemeAndHeroManager } from './ThemeAndHeroManager';
+import { CategoriesManager } from './CategoriesManager';
 
 interface AdminDashboardProps {
   products: Product[];
@@ -72,7 +84,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
 
-  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'orders' | 'customers' | 'promotions' | 'settings'>('overview');
+  const [activeTab, setActiveTab] = useState<'overview' | 'products' | 'categories' | 'orders' | 'customers' | 'promotions' | 'sections' | 'theme' | 'backup' | 'access' | 'settings'>('overview');
 
   // Overview KPIs
   const totalRevenue = orders.filter((o) => o.status !== 'cancelled').reduce((acc, o) => acc + o.total, 0);
@@ -111,16 +123,24 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     minAmount: 100,
     isActive: true,
   });
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [savingPromo, setSavingPromo] = useState(false);
 
   // Settings State Form
   const [settingsForm, setSettingsForm] = useState<StoreSettings>(storeSettings);
   const [settingsSavedMsg, setSettingsSavedMsg] = useState(false);
 
-  // Firebase test connection state
+  useEffect(() => {
+    setSettingsForm(storeSettings);
+  }, [storeSettings]);
+
+  // Firebase test connection & sync state
   const [firebaseStatus, setFirebaseStatus] = useState<{ testing: boolean; message?: string; connected?: boolean }>({
     testing: false,
   });
-  const [customFirebaseConfig, setCustomFirebaseConfig] = useState(getActiveFirebaseConfig());
+  const [syncingFirestore, setSyncingFirestore] = useState(false);
+  const [syncResultMsg, setSyncResultMsg] = useState<string | null>(null);
+  const activeFirebaseConfig = getActiveFirebaseConfig();
   const [showFirebaseModal, setShowFirebaseModal] = useState(false);
 
   // Handlers for Products
@@ -250,6 +270,60 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     onRefreshData();
   };
 
+  // Save or Update Promotion
+  const handleSavePromo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setPromoError(null);
+    const cleanCode = (editingPromo.code || '').trim().toUpperCase();
+    if (!cleanCode) {
+      setPromoError('Veuillez saisir un code promo (ex: ETE2026).');
+      return;
+    }
+
+    const promoType = editingPromo.type || 'percent';
+    const rawValue = promoType === 'free_shipping' ? 0 : Number(editingPromo.value ?? 0);
+    if (promoType !== 'free_shipping' && (Number.isNaN(rawValue) || rawValue <= 0)) {
+      setPromoError('La valeur de la réduction doit être supérieure à 0.');
+      return;
+    }
+    if (promoType === 'percent' && rawValue > 100) {
+      setPromoError('Un pourcentage ne peut pas dépasser 100%.');
+      return;
+    }
+
+    const rawMin = editingPromo.minAmount !== undefined && editingPromo.minAmount !== null && String(editingPromo.minAmount) !== ''
+      ? Math.max(0, Number(editingPromo.minAmount))
+      : undefined;
+
+    const fullPromo: Promotion = {
+      id: editingPromo.id || `promo_${Date.now()}`,
+      code: cleanCode,
+      type: promoType,
+      value: promoType === 'percent' ? Math.min(100, Math.max(0, rawValue)) : Math.max(0, rawValue),
+      minAmount: rawMin && rawMin > 0 ? rawMin : undefined,
+      startDate: editingPromo.startDate || new Date().toISOString(),
+      endDate: editingPromo.endDate || '2027-12-31T23:59:59Z',
+      isActive: editingPromo.isActive ?? true,
+      usageCount: editingPromo.usageCount ?? 0,
+    };
+
+    setSavingPromo(true);
+    try {
+      await savePromotion(fullPromo);
+      setIsPromoModalOpen(false);
+      onRefreshData();
+    } catch (err: any) {
+      setPromoError(err?.message || "Erreur lors de l'enregistrement du code promo.");
+    } finally {
+      setSavingPromo(false);
+    }
+  };
+
+  const handleTogglePromoActive = async (promo: Promotion) => {
+    await savePromotion({ ...promo, isActive: !promo.isActive });
+    onRefreshData();
+  };
+
   // Test Firebase
   const handleTestFirebase = async () => {
     setFirebaseStatus({ testing: true });
@@ -257,17 +331,33 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
     setFirebaseStatus({ testing: false, connected: res.connected, message: res.message });
   };
 
-  const handleSaveFirebaseConfig = () => {
-    localStorage.setItem('dar_alyssa_firebase_config', JSON.stringify(customFirebaseConfig));
-    setShowFirebaseModal(false);
-    alert("Configuration Firebase enregistrée. Rechargement des services.");
-    window.location.reload();
+  // Sync existing local data to Cloud Firestore without losing any data
+  const handleSyncToFirestore = async () => {
+    setSyncingFirestore(true);
+    setSyncResultMsg(null);
+    try {
+      if (!isFirebaseSessionActive()) {
+        await loginWithGoogle();
+      }
+      const counts = await syncLocalDataToFirestore();
+      const totalSynced = counts.products + counts.categories + counts.promotions + counts.orders + (counts.settings ? 1 : 0);
+      setSyncResultMsg(
+        totalSynced > 0
+          ? `Synchronisation réussie : ${counts.products} produit(s), ${counts.categories} catégorie(s), ${counts.promotions} promo(s), ${counts.orders} commande(s)${counts.settings ? ' et les paramètres' : ''} envoyés vers Firestore.`
+          : 'Toutes vos données locales sont déjà à jour dans Cloud Firestore.'
+      );
+      onRefreshData();
+    } catch (err: any) {
+      setSyncResultMsg(err?.message || 'Erreur lors de la synchronisation Firestore.');
+    } finally {
+      setSyncingFirestore(false);
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#FAF9F6] flex flex-col overflow-hidden">
+    <div className={`fixed inset-0 z-50 bg-[#FAF9F6] text-[#2D2A26] flex flex-col overflow-hidden ${inspectingOrder ? 'print:static print:inset-auto print:h-auto print:overflow-visible print:bg-white print:block' : ''}`}>
       {/* Admin Top Header */}
-      <header className="bg-[#2D2A26] text-white px-4 sm:px-8 py-3 flex items-center justify-between border-b border-[#3D3A36] shrink-0">
+      <header className={`bg-[#2D2A26] text-white px-4 sm:px-8 py-3 flex items-center justify-between border-b border-[#3D3A36] shrink-0 ${inspectingOrder ? 'print:hidden' : ''}`}>
         <div className="flex items-center gap-3">
           <button
             onClick={onClose}
@@ -324,13 +414,13 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
       </header>
 
       {/* Main Admin Content Body with Sidebar Tabs */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className={`flex-1 flex flex-col md:flex-row overflow-hidden ${inspectingOrder ? 'print:hidden' : ''}`}>
         {/* Sidebar Nav */}
-        <aside className="w-48 sm:w-60 bg-white border-r border-[#EAE4DC] flex flex-col justify-between shrink-0">
-          <nav className="p-3 space-y-1">
+        <aside className="w-full md:w-60 bg-white border-b md:border-b-0 md:border-r border-[#EAE4DC] flex flex-col justify-between shrink-0">
+          <nav className="p-2 sm:p-3 flex md:flex-col gap-1 overflow-x-auto md:overflow-y-auto">
             <button
               onClick={() => setActiveTab('overview')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'overview'
                   ? 'bg-[#2D2A26] text-white shadow-sm'
                   : 'text-[#4A453F] hover:bg-[#F7F4EE]'
@@ -342,7 +432,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('products')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'products'
                   ? 'bg-[#2D2A26] text-white shadow-sm'
                   : 'text-[#4A453F] hover:bg-[#F7F4EE]'
@@ -356,8 +446,23 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
 
             <button
+              onClick={() => setActiveTab('categories')}
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeTab === 'categories'
+                  ? 'bg-[#2D2A26] text-white shadow-sm'
+                  : 'text-[#4A453F] hover:bg-[#F7F4EE]'
+              }`}
+            >
+              <FolderKanban className="w-4 h-4 text-[#8A9A86]" />
+              <span>Catégories</span>
+              <span className="ml-auto rtl:ml-0 rtl:mr-auto text-[10px] opacity-75 font-mono">
+                {categories.length}
+              </span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('orders')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'orders'
                   ? 'bg-[#2D2A26] text-white shadow-sm'
                   : 'text-[#4A453F] hover:bg-[#F7F4EE]'
@@ -374,7 +479,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('customers')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'customers'
                   ? 'bg-[#2D2A26] text-white shadow-sm'
                   : 'text-[#4A453F] hover:bg-[#F7F4EE]'
@@ -386,7 +491,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
             <button
               onClick={() => setActiveTab('promotions')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'promotions'
                   ? 'bg-[#2D2A26] text-white shadow-sm'
                   : 'text-[#4A453F] hover:bg-[#F7F4EE]'
@@ -397,8 +502,56 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
 
             <button
+              onClick={() => setActiveTab('sections')}
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeTab === 'sections'
+                  ? 'bg-[#2D2A26] text-white shadow-sm'
+                  : 'text-[#4A453F] hover:bg-[#F7F4EE]'
+              }`}
+            >
+              <Layout className="w-4 h-4 text-[#8A9A86]" />
+              <span>Sections du Site</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('theme')}
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeTab === 'theme'
+                  ? 'bg-[#2D2A26] text-white shadow-sm'
+                  : 'text-[#4A453F] hover:bg-[#F7F4EE]'
+              }`}
+            >
+              <Palette className="w-4 h-4 text-[#8A9A86]" />
+              <span>Thème & Photo</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('backup')}
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeTab === 'backup'
+                  ? 'bg-[#2D2A26] text-white shadow-sm'
+                  : 'text-[#4A453F] hover:bg-[#F7F4EE]'
+              }`}
+            >
+              <HardDrive className="w-4 h-4 text-[#8A9A86]" />
+              <span>Sauvegarde (.json)</span>
+            </button>
+
+            <button
+              onClick={() => setActiveTab('access')}
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+                activeTab === 'access'
+                  ? 'bg-[#2D2A26] text-white shadow-sm'
+                  : 'text-[#4A453F] hover:bg-[#F7F4EE]'
+              }`}
+            >
+              <KeyRound className="w-4 h-4 text-[#8A9A86]" />
+              <span>Accès Admin</span>
+            </button>
+
+            <button
               onClick={() => setActiveTab('settings')}
-              className={`w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
+              className={`shrink-0 md:w-full flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors ${
                 activeTab === 'settings'
                   ? 'bg-[#2D2A26] text-white shadow-sm'
                   : 'text-[#4A453F] hover:bg-[#F7F4EE]'
@@ -409,7 +562,7 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </button>
           </nav>
 
-          <div className="p-3 border-t border-[#EAE4DC] text-[11px] text-[#7C756B] space-y-1">
+          <div className="hidden md:block p-3 border-t border-[#EAE4DC] text-[11px] text-[#7C756B] space-y-1">
             <p className="font-semibold text-[#2D2A26]">Devise : Dinar Tunisien</p>
             <p>100% Persistant & Rétrocompatible</p>
           </div>
@@ -843,18 +996,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
           {/* TAB 5: PROMOTIONS */}
           {activeTab === 'promotions' && (
             <div className="space-y-6 max-w-4xl">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div>
                   <h2 className="font-serif text-2xl font-bold text-[#2D2A26]">
                     {t.tabPromotions}
                   </h2>
                   <p className="text-xs text-[#7C756B]">
-                    Codes promotionnels actifs pour le marché tunisien
+                    Créez, modifiez ou activez des codes promotionnels utilisables dans le panier et au paiement
                   </p>
                 </div>
 
                 <button
                   onClick={() => {
+                    setPromoError(null);
                     setEditingPromo({
                       id: `promo_${Date.now()}`,
                       code: '',
@@ -862,66 +1016,168 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                       value: 10,
                       minAmount: 100,
                       startDate: new Date().toISOString(),
-                      endDate: '2026-12-31T23:59:59Z',
+                      endDate: '2027-12-31T23:59:59Z',
                       isActive: true,
+                      usageCount: 0,
                     });
                     setIsPromoModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2 bg-[#2D2A26] text-white text-xs font-semibold rounded-xl shadow"
+                  className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#2D2A26] hover:bg-[#3D3A36] text-white text-xs font-semibold rounded-xl shadow transition-colors"
                 >
                   <Plus className="w-4 h-4" />
                   <span>Nouveau Code Promo</span>
                 </button>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {promotions.map((p) => (
-                  <div
-                    key={p.id}
-                    className="p-4 bg-white rounded-2xl border border-[#EAE4DC] flex justify-between items-start shadow-sm"
+              {isFirebaseConfigured && !isFirebaseSessionActive() && (
+                <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-900">
+                  <span>
+                    Connectez votre compte Google Admin pour que vos nouveaux codes promo soient synchronisés avec Cloud Firestore pour tous vos clients.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleSyncToFirestore}
+                    disabled={syncingFirestore}
+                    className="px-3 py-1.5 bg-[#2D2A26] text-white rounded-lg font-bold shrink-0"
                   >
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono font-bold text-base text-[#2D2A26]">
-                          {p.code}
-                        </span>
-                        <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
-                          p.isActive ? 'bg-[#EAE4DC] text-[#70826E]' : 'bg-red-50 text-red-600'
-                        }`}>
-                          {p.isActive ? 'Actif' : 'Inactif'}
-                        </span>
-                      </div>
-                      <p className="text-xs text-[#7C756B]">
-                        Valeur :{' '}
-                        <strong>
-                          {p.type === 'percent' ? `${p.value}%` : p.type === 'fixed' ? `${p.value} DT` : 'Livraison Offerte'}
-                        </strong>
-                      </p>
-                      {p.minAmount && (
-                        <p className="text-[11px] text-[#9E988F]">
-                          Minimum de commande : {p.minAmount} DT
-                        </p>
-                      )}
-                    </div>
+                    {syncingFirestore ? 'Connexion...' : 'Connecter & Synchroniser'}
+                  </button>
+                </div>
+              )}
 
-                    <button
-                      onClick={async () => {
-                        if (confirm(`Supprimer le code ${p.code} ?`)) {
-                          await deletePromotion(p.id);
-                          onRefreshData();
-                        }
-                      }}
-                      className="p-1.5 text-[#C06C54] hover:bg-[#FDF0EC] rounded-lg"
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {promotions.map((p) => {
+                  const isExpired = Boolean(p.endDate && new Date(p.endDate).getTime() < Date.now());
+                  return (
+                    <div
+                      key={p.id}
+                      className={`p-4 bg-white rounded-2xl border flex justify-between items-start gap-3 shadow-sm ${
+                        p.isActive && !isExpired ? 'border-[#EAE4DC]' : 'border-amber-200 bg-amber-50/20'
+                      }`}
                     >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                ))}
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono font-bold text-base text-[#2D2A26]">
+                            {p.code}
+                          </span>
+                          <span className={`text-[10px] px-2 py-0.5 rounded font-bold uppercase ${
+                            !p.isActive
+                              ? 'bg-red-50 text-red-600'
+                              : isExpired
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-[#EAE4DC] text-[#70826E]'
+                          }`}>
+                            {!p.isActive ? 'Inactif' : isExpired ? 'Expiré' : 'Actif'}
+                          </span>
+                        </div>
+                        <p className="text-xs text-[#7C756B]">
+                          Réduction :{' '}
+                          <strong className="text-[#2D2A26]">
+                            {p.type === 'percent'
+                              ? `${p.value}%`
+                              : p.type === 'fixed'
+                              ? `${p.value} DT`
+                              : 'Livraison Offerte'}
+                          </strong>
+                        </p>
+                        {p.minAmount ? (
+                          <p className="text-[11px] text-[#9E988F]">
+                            Minimum de commande : {p.minAmount} DT
+                          </p>
+                        ) : (
+                          <p className="text-[11px] text-[#9E988F]">Sans minimum de commande</p>
+                        )}
+                        {p.endDate && (
+                          <p className="text-[11px] text-[#9E988F]">
+                            Valable jusqu’au {new Date(p.endDate).toLocaleDateString('fr-TN')}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleTogglePromoActive(p)}
+                          className="px-2 py-1 text-[11px] font-semibold rounded-lg border border-[#EAE4DC] hover:bg-[#F7F4EE] text-[#4A453F]"
+                          title={p.isActive ? 'Désactiver ce code' : 'Activer ce code'}
+                        >
+                          {p.isActive ? 'Désactiver' : 'Activer'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setPromoError(null);
+                            setEditingPromo({ ...p });
+                            setIsPromoModalOpen(true);
+                          }}
+                          className="p-1.5 text-[#4A453F] hover:bg-[#F7F4EE] rounded-lg"
+                          title="Modifier ce code"
+                        >
+                          <Edit2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            if (confirm(`Supprimer le code ${p.code} ?`)) {
+                              await deletePromotion(p.id);
+                              onRefreshData();
+                            }
+                          }}
+                          className="p-1.5 text-[#C06C54] hover:bg-[#FDF0EC] rounded-lg"
+                          title="Supprimer ce code"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {/* TAB 6: SETTINGS & CONTENT */}
+          {/* TAB 2B: CATEGORIES MANAGEMENT */}
+          {activeTab === 'categories' && (
+            <CategoriesManager
+              categories={categories}
+              products={products}
+              onRefreshData={onRefreshData}
+            />
+          )}
+
+          {/* TAB 6: SITE SECTIONS MANAGER */}
+          {activeTab === 'sections' && (
+            <SiteSectionsManager
+              storeSettings={storeSettings}
+              categories={categories}
+              onRefreshData={onRefreshData}
+              onOpenCategoriesTab={() => setActiveTab('categories')}
+            />
+          )}
+
+          {/* TAB 6B: THEME & HERO PHOTO */}
+          {activeTab === 'theme' && (
+            <ThemeAndHeroManager
+              storeSettings={storeSettings}
+              onRefreshData={onRefreshData}
+            />
+          )}
+
+          {/* TAB 7: BACKUP & RESTORE (.json) */}
+          {activeTab === 'backup' && (
+            <BackupRestoreManager
+              products={products}
+              categories={categories}
+              orders={orders}
+              promotions={promotions}
+              onRefreshData={onRefreshData}
+            />
+          )}
+
+          {/* TAB 8: ADMIN ACCESS CREDENTIALS */}
+          {activeTab === 'access' && <AdminAccessManager />}
+
+          {/* TAB 9: SETTINGS & CONTENT */}
           {activeTab === 'settings' && (
             <div className="space-y-6 max-w-4xl">
               <div>
@@ -1047,9 +1303,19 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-[#4A453F] mb-1">
-                        Image de la bannière (URL ou chemin d'asset)
-                      </label>
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <label className="block text-xs font-semibold text-[#4A453F]">
+                          Image de la bannière (URL ou chemin d'asset)
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('theme')}
+                          className="text-[11px] font-bold text-[#70826E] hover:underline flex items-center gap-1"
+                        >
+                          <Palette className="w-3 h-3" />
+                          <span>Importer une photo ou changer le thème →</span>
+                        </button>
+                      </div>
                       <input
                         type="text"
                         value={settingsForm.bannerImage}
@@ -1346,12 +1612,37 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
 
       {/* MODAL: ORDER INSPECTION */}
       {inspectingOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+        <div className="printable-order-slip fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto print:static print:inset-auto print:p-0 print:bg-white print:block print:overflow-visible">
           <div
-            className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#EAE4DC] overflow-hidden my-auto p-6 space-y-4"
+            className="relative w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-[#EAE4DC] overflow-hidden my-auto p-6 space-y-4 print:max-w-none print:w-full print:shadow-none print:border-none print:rounded-none print:p-0 print:my-0 print:overflow-visible"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#EAE4DC] pb-3">
+            {/* Brand Print Header */}
+            <div className="hidden print:flex items-center justify-between border-b border-[#EAE4DC] pb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={storeSettings.logoUrl || "/assets/aistudio/logo1_T_f140b02f.png"}
+                  alt="رِواق – RIWAQ"
+                  className="h-14 w-auto object-contain"
+                />
+                <div>
+                  <p className="font-arabic text-xl font-bold text-[#2D2A26]">
+                    {storeSettings.storeNameAr || "رِواق"} · <span className="font-serif text-sm">RIWAQ</span>
+                  </p>
+                  <p className="text-[11px] text-[#7C756B]">{storeSettings.address}</p>
+                  <p className="text-[11px] text-[#7C756B]">Tél : {storeSettings.phone}</p>
+                </div>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-[#7C756B]">Bon de Livraison</p>
+                <p className="font-mono text-base font-bold text-[#2D2A26]">{inspectingOrder.orderNumber}</p>
+                <p className="text-[11px] text-[#7C756B]">
+                  {new Date(inspectingOrder.createdAt).toLocaleString('fr-TN')}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between border-b border-[#EAE4DC] pb-3 print:hidden">
               <div>
                 <h3 className="font-mono text-base font-bold text-[#2D2A26]">
                   Bon de Commande : {inspectingOrder.orderNumber}
@@ -1362,18 +1653,18 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
               </div>
               <button
                 onClick={() => setInspectingOrder(null)}
-                className="p-1.5 text-[#7C756B] hover:text-[#2D2A26]"
+                className="p-1.5 text-[#7C756B] hover:text-[#2D2A26] print:hidden"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <div className="space-y-4 max-h-[70vh] overflow-y-auto text-xs">
+            <div className="space-y-4 max-h-[70vh] overflow-y-auto text-xs print:max-h-none print:overflow-visible">
               {/* Client Info Card */}
               <div className="p-3 bg-[#FAF9F6] rounded-xl border border-[#EAE4DC] space-y-1.5">
                 <h4 className="font-bold text-[#2D2A26]">Destinataire :</h4>
                 <p><strong>Nom :</strong> {inspectingOrder.clientName}</p>
-                <p><strong>Téléphone :</strong> <a href={`tel:${inspectingOrder.phone}`} className="text-[#70826E] font-bold underline">{inspectingOrder.phone}</a> {inspectingOrder.phone2 ? `(Alt : ${inspectingOrder.phone2})` : ''}</p>
+                <p><strong>Téléphone :</strong> <a href={`tel:${inspectingOrder.phone}`} className="text-[#70826E] font-bold underline print:no-underline print:text-[#2D2A26]">{inspectingOrder.phone}</a> {inspectingOrder.phone2 ? `(Alt : ${inspectingOrder.phone2})` : ''}</p>
                 <p><strong>Gouvernorat :</strong> {inspectingOrder.governorate} — {inspectingOrder.delegation}</p>
                 <p><strong>Adresse :</strong> {inspectingOrder.address}</p>
                 {inspectingOrder.notes && (
@@ -1400,8 +1691,32 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </div>
               </div>
 
-              {/* Status Update Strip */}
-              <div className="p-3 bg-[#F7F4EE] rounded-xl border border-[#EAE4DC] flex items-center justify-between">
+              {/* Financial Totals Summary */}
+              <div className="p-3 bg-[#FAF9F6] rounded-xl border border-[#EAE4DC] space-y-1 text-[#7C756B]">
+                <div className="flex justify-between">
+                  <span>Sous-total :</span>
+                  <span className="font-mono font-semibold text-[#2D2A26]">{inspectingOrder.subtotal} DT</span>
+                </div>
+                {inspectingOrder.discountAmount > 0 && (
+                  <div className="flex justify-between text-[#C06C54]">
+                    <span>Réduction {inspectingOrder.promoCode ? `(${inspectingOrder.promoCode})` : ''} :</span>
+                    <span className="font-mono font-bold">-{inspectingOrder.discountAmount} DT</span>
+                  </div>
+                )}
+                <div className="flex justify-between">
+                  <span>Frais de livraison :</span>
+                  <span className="font-mono font-semibold text-[#2D2A26]">
+                    {inspectingOrder.shippingFee === 0 ? 'Gratuit' : `${inspectingOrder.shippingFee} DT`}
+                  </span>
+                </div>
+                <div className="flex justify-between pt-2 border-t border-[#EAE4DC] text-sm font-bold text-[#2D2A26]">
+                  <span>Total à encaisser (COD) :</span>
+                  <span className="font-mono">{inspectingOrder.total} DT</span>
+                </div>
+              </div>
+
+              {/* Status Update Strip (Hidden on print) */}
+              <div className="p-3 bg-[#F7F4EE] rounded-xl border border-[#EAE4DC] flex items-center justify-between print:hidden">
                 <span className="font-bold">Changer le statut :</span>
                 <select
                   value={inspectingOrder.status}
@@ -1417,8 +1732,8 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
                 </select>
               </div>
 
-              {/* Actions */}
-              <div className="grid grid-cols-2 gap-3 pt-2">
+              {/* Actions (Never printed) */}
+              <div className="grid grid-cols-2 gap-3 pt-2 print:hidden">
                 <a
                   href={`https://wa.me/216${inspectingOrder.phone.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
                     `Bonjour ${inspectingOrder.clientName}, c'est رِواق – RIWAQ au sujet de votre commande ${inspectingOrder.orderNumber} de ${inspectingOrder.total} DT...`
@@ -1464,77 +1779,236 @@ export const AdminDashboard: React.FC<AdminDashboardProps> = ({
             </div>
 
             <div className="space-y-4 text-xs">
-              <div className="p-3 bg-[#FAF9F6] rounded-xl border border-[#EAE4DC] space-y-2">
+              <div className="p-4 bg-[#FAF9F6] rounded-xl border border-[#EAE4DC] space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[#4A453F]">Statut Actuel :</span>
+                  <span className="font-semibold text-[#4A453F]">Statut Cloud Firestore :</span>
                   <span className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] ${
                     isFirebaseConfigured ? 'bg-[#EAE4DC] text-[#70826E]' : 'bg-amber-100 text-amber-800'
                   }`}>
-                    {isFirebaseConfigured ? "Projet Firebase Actif" : "Persistance Locale Sécurisée"}
+                    {isFirebaseConfigured ? "Projet Firebase Actif" : "Non Configuré"}
                   </span>
                 </div>
+
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-[#4A453F]">Session Firebase Auth :</span>
+                  <span className={`px-2 py-0.5 rounded font-bold uppercase text-[10px] ${
+                    isFirebaseSessionActive() ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                  }`}>
+                    {isFirebaseSessionActive() ? "Google Auth Vérifié" : "Connexion Google Requise pour Écrire"}
+                  </span>
+                </div>
+
+                <div className="pt-1 border-t border-[#EAE4DC] space-y-1 text-[11px] text-[#7C756B] font-mono">
+                  <p>Projet : <span className="text-[#2D2A26] font-semibold">{activeFirebaseConfig.projectId}</span></p>
+                  <p className="truncate">Base : <span className="text-[#2D2A26]">{activeFirebaseConfig.firestoreDatabaseId}</span></p>
+                </div>
+
                 <p className="text-[#7C756B] text-[11px] leading-relaxed">
-                  L'application intègre le SDK officiel Firebase (Auth, Firestore, Storage) et des règles de sécurité `firestore.rules`. Grâce à notre architecture à double persistance, 100% des produits, commandes et réglages restent conservés et consultables en continu.
+                  Liaison active avec Cloud Firestore, Firebase Authentication et les règles de sécurité déployées. Aucune donnée existante n'est perdue lors de la synchronisation.
                 </p>
-                <div className="pt-2">
+
+                <div className="pt-2 flex flex-wrap gap-2">
                   <button
                     onClick={handleTestFirebase}
                     disabled={firebaseStatus.testing}
-                    className="px-3 py-1.5 bg-[#2D2A26] text-white rounded-lg font-bold flex items-center gap-1.5"
+                    className="px-3 py-2 bg-[#2D2A26] text-white rounded-lg font-bold flex items-center gap-1.5"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${firebaseStatus.testing ? 'animate-spin' : ''}`} />
-                    <span>Tester la connexion Firestore</span>
+                    <span>Tester la connexion</span>
                   </button>
-                  {firebaseStatus.message && (
-                    <p className={`mt-2 font-medium text-[11px] ${firebaseStatus.connected ? 'text-green-700' : 'text-amber-700'}`}>
-                      {firebaseStatus.message}
-                    </p>
-                  )}
+
+                  <button
+                    onClick={handleSyncToFirestore}
+                    disabled={syncingFirestore}
+                    className="px-3 py-2 bg-[#70826E] hover:bg-[#5E705C] text-white rounded-lg font-bold flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    <Database className={`w-3.5 h-3.5 ${syncingFirestore ? 'animate-pulse' : ''}`} />
+                    <span>{syncingFirestore ? 'Synchronisation...' : 'Synchroniser vers Firestore'}</span>
+                  </button>
                 </div>
+
+                {firebaseStatus.message && (
+                  <p className={`mt-2 font-medium text-[11px] ${firebaseStatus.connected ? 'text-green-700' : 'text-amber-700'}`}>
+                    {firebaseStatus.message}
+                  </p>
+                )}
+
+                {syncResultMsg && (
+                  <p className="mt-2 font-medium text-[11px] text-[#2D2A26] bg-white p-2.5 rounded-lg border border-[#EAE4DC]">
+                    {syncResultMsg}
+                  </p>
+                )}
               </div>
 
-              {/* Direct Firebase Config Editor */}
-              <div className="space-y-3">
-                <h4 className="font-bold text-[#2D2A26]">Identifiants Firebase personnalisés (Optionnel) :</h4>
-                <div className="space-y-2 font-mono text-[11px]">
-                  <div>
-                    <label className="block text-[#4A453F] mb-0.5">API Key :</label>
-                    <input
-                      type="text"
-                      value={customFirebaseConfig.apiKey || ''}
-                      onChange={(e) => setCustomFirebaseConfig({ ...customFirebaseConfig, apiKey: e.target.value })}
-                      placeholder="AIzaSy..."
-                      className="w-full px-2 py-1.5 border border-[#EAE4DC] rounded-lg"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[#4A453F] mb-0.5">Project ID :</label>
-                    <input
-                      type="text"
-                      value={customFirebaseConfig.projectId || ''}
-                      onChange={(e) => setCustomFirebaseConfig({ ...customFirebaseConfig, projectId: e.target.value })}
-                      placeholder="dar-alyssa-xxxx"
-                      className="w-full px-2 py-1.5 border border-[#EAE4DC] rounded-lg"
-                    />
-                  </div>
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
+              <div className="pt-2 flex justify-end">
                 <button
                   onClick={() => setShowFirebaseModal(false)}
-                  className="px-4 py-2 border rounded-xl text-xs font-semibold"
+                  className="px-4 py-2 border border-[#EAE4DC] rounded-xl text-xs font-semibold text-[#4A453F]"
                 >
                   Fermer
                 </button>
-                <button
-                  onClick={handleSaveFirebaseConfig}
-                  className="px-4 py-2 bg-[#70826E] text-white rounded-xl text-xs font-bold"
-                >
-                  Appliquer la configuration
-                </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+      {/* MODAL: ADD / EDIT PROMOTION */}
+      {isPromoModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+          <div
+            className="relative w-full max-w-md bg-white rounded-2xl shadow-2xl border border-[#EAE4DC] overflow-hidden my-auto p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between border-b border-[#EAE4DC] pb-3">
+              <div className="flex items-center gap-2">
+                <Tag className="w-4 h-4 text-[#8A9A86]" />
+                <h3 className="font-serif text-lg font-bold text-[#2D2A26]">
+                  {promotions.some((p) => p.id === editingPromo.id)
+                    ? 'Modifier le code promo'
+                    : 'Nouveau code promo'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsPromoModalOpen(false)}
+                className="p-1.5 text-[#7C756B] hover:text-[#2D2A26]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {promoError && (
+              <div className="p-3 bg-[#FDF0EC] border border-[#F5C2B5] text-[#C06C54] rounded-xl text-xs font-semibold">
+                {promoError}
+              </div>
+            )}
+
+            <form onSubmit={handleSavePromo} className="space-y-4 text-xs">
+              <div>
+                <label className="block font-semibold text-[#4A453F] mb-1">
+                  Code promo *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editingPromo.code || ''}
+                  onChange={(e) =>
+                    setEditingPromo({ ...editingPromo, code: e.target.value.toUpperCase().replace(/\s+/g, '') })
+                  }
+                  placeholder="Ex : RIWAQ15"
+                  maxLength={50}
+                  className="w-full px-3 py-2.5 bg-white border border-[#EAE4DC] rounded-xl font-mono font-bold uppercase focus:outline-none focus:border-[#8A9A86]"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#4A453F] mb-1">
+                    Type de remise
+                  </label>
+                  <select
+                    value={editingPromo.type || 'percent'}
+                    onChange={(e) => {
+                      const nextType = e.target.value as Promotion['type'];
+                      setEditingPromo({
+                        ...editingPromo,
+                        type: nextType,
+                        value: nextType === 'free_shipping' ? 0 : editingPromo.value || 10,
+                      });
+                    }}
+                    className="w-full px-3 py-2.5 bg-white border border-[#EAE4DC] rounded-xl focus:outline-none"
+                  >
+                    <option value="percent">Pourcentage (%)</option>
+                    <option value="fixed">Montant fixe (DT)</option>
+                    <option value="free_shipping">Livraison gratuite</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-[#4A453F] mb-1">
+                    {editingPromo.type === 'percent'
+                      ? 'Réduction (%)'
+                      : editingPromo.type === 'fixed'
+                      ? 'Réduction (DT)'
+                      : 'Livraison offerte'}
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={editingPromo.type === 'percent' ? 100 : undefined}
+                    disabled={editingPromo.type === 'free_shipping'}
+                    value={editingPromo.type === 'free_shipping' ? 0 : editingPromo.value ?? 0}
+                    onChange={(e) =>
+                      setEditingPromo({ ...editingPromo, value: Number(e.target.value) })
+                    }
+                    className="w-full px-3 py-2.5 bg-white border border-[#EAE4DC] rounded-xl font-mono disabled:bg-[#FAF9F6] disabled:text-[#9E988F]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#4A453F] mb-1">
+                  Minimum de commande (DT) — optionnel
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  value={editingPromo.minAmount ?? ''}
+                  onChange={(e) =>
+                    setEditingPromo({
+                      ...editingPromo,
+                      minAmount: e.target.value === '' ? undefined : Number(e.target.value),
+                    })
+                  }
+                  placeholder="0 = aucun minimum"
+                  className="w-full px-3 py-2.5 bg-white border border-[#EAE4DC] rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#4A453F] mb-1">
+                  Date d’expiration
+                </label>
+                <input
+                  type="date"
+                  value={(editingPromo.endDate || '2027-12-31').slice(0, 10)}
+                  onChange={(e) =>
+                    setEditingPromo({
+                      ...editingPromo,
+                      endDate: e.target.value ? `${e.target.value}T23:59:59Z` : undefined,
+                    })
+                  }
+                  className="w-full px-3 py-2.5 bg-white border border-[#EAE4DC] rounded-xl font-mono"
+                />
+              </div>
+
+              <label className="flex items-center gap-2 cursor-pointer font-semibold text-[#2D2A26] pt-1">
+                <input
+                  type="checkbox"
+                  checked={editingPromo.isActive ?? true}
+                  onChange={(e) => setEditingPromo({ ...editingPromo, isActive: e.target.checked })}
+                  className="rounded border-[#EAE4DC] text-[#70826E]"
+                />
+                <span>Code promo actif immédiatement</span>
+              </label>
+
+              <div className="pt-3 border-t border-[#EAE4DC] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsPromoModalOpen(false)}
+                  className="px-4 py-2 border border-[#EAE4DC] rounded-xl font-semibold text-[#4A453F]"
+                >
+                  Annuler
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingPromo}
+                  className="px-5 py-2 bg-[#2D2A26] hover:bg-[#3D3A36] text-white rounded-xl font-bold disabled:opacity-50"
+                >
+                  {savingPromo ? 'Enregistrement...' : 'Enregistrer le code'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

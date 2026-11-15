@@ -10,21 +10,25 @@ import {
   ShieldCheck,
   Heart
 } from 'lucide-react';
-import { StoreSettings, Language } from '../types';
+import { StoreSettings, Language, Category } from '../types';
 import { translations } from '../i18n/translations';
 
 interface FooterProps {
   storeSettings: StoreSettings;
+  categories: Category[];
   currentLang: Language;
   onSelectCategory: (categorySlug: string) => void;
   onOpenAdmin: () => void;
+  isAdmin?: boolean;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   storeSettings,
+  categories,
   currentLang,
   onSelectCategory,
   onOpenAdmin,
+  isAdmin = false,
 }) => {
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
@@ -40,8 +44,13 @@ export const Footer: React.FC<FooterProps> = ({
     }
   };
 
+  const footerCfg = storeSettings.siteSections?.footerSection;
+  if (footerCfg && (!footerCfg.visible || footerCfg.deleted)) {
+    return null;
+  }
+
   return (
-    <footer className="bg-[#262421] text-[#D8CEBF] border-t border-[#3D3A36] pt-12 sm:pt-16 pb-8">
+    <footer className="bg-[var(--riwaq-footer-bg)] text-[var(--riwaq-footer-text)] border-t border-[#3D3A36] pt-12 sm:pt-16 pb-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-8 space-y-12">
         {/* Main Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-12">
@@ -54,16 +63,18 @@ export const Footer: React.FC<FooterProps> = ({
                 className="h-20 sm:h-24 w-auto object-contain shrink-0 drop-shadow-md"
               />
               <div className="flex items-baseline gap-2">
-                <span className="font-arabic text-2xl sm:text-3xl font-bold text-[#FAF9F6]">
+                <span className="font-arabic text-2xl sm:text-3xl font-bold text-[var(--riwaq-footer-text)]">
                   {storeSettings.storeNameAr || "رِواق"}
                 </span>
-                <span className="font-serif text-xs sm:text-sm font-bold tracking-widest text-[#A89F91] uppercase">
+                <span className="font-serif text-xs sm:text-sm font-bold tracking-widest opacity-70 uppercase">
                   RIWAQ
                 </span>
               </div>
             </div>
             <p className="text-xs text-[#A89F91] leading-relaxed max-w-sm">
-              {t.aboutDesc}
+              {isRtl
+                ? (footerCfg?.aboutDescAr || t.aboutDesc)
+                : (footerCfg?.aboutDesc || t.aboutDesc)}
             </p>
 
             <div className="pt-2 space-y-2 text-xs">
@@ -106,36 +117,22 @@ export const Footer: React.FC<FooterProps> = ({
                   {t.allProducts}
                 </button>
               </li>
+              {categories.map((cat) => (
+                <li key={cat.id}>
+                  <button
+                    onClick={() => onSelectCategory(cat.slug)}
+                    className="hover:text-[#FAF9F6] transition-colors text-left rtl:text-right"
+                  >
+                    {isRtl && cat.nameAr ? cat.nameAr : cat.name}
+                  </button>
+                </li>
+              ))}
               <li>
                 <button
-                  onClick={() => onSelectCategory('linge-de-lit')}
-                  className="hover:text-[#FAF9F6] transition-colors"
+                  onClick={() => onSelectCategory('blog')}
+                  className="hover:text-[#FAF9F6] text-[#D8CEBF] transition-colors font-medium"
                 >
-                  {t.bedding}
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onSelectCategory('bain')}
-                  className="hover:text-[#FAF9F6] transition-colors"
-                >
-                  {t.bath}
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onSelectCategory('coussins-decoration')}
-                  className="hover:text-[#FAF9F6] transition-colors"
-                >
-                  {t.decor}
-                </button>
-              </li>
-              <li>
-                <button
-                  onClick={() => onSelectCategory('sandales')}
-                  className="hover:text-[#FAF9F6] transition-colors"
-                >
-                  {t.sandals}
+                  {isRtl ? "نصائح ومقالات رِواق" : "Conseils & Blog"}
                 </button>
               </li>
             </ul>
@@ -159,64 +156,71 @@ export const Footer: React.FC<FooterProps> = ({
                 <ShieldCheck className="w-3.5 h-3.5 text-[#8A9A86]" />
                 <span>{t.returnPolicy}</span>
               </li>
-              <li className="pt-2">
-                <button
-                  onClick={onOpenAdmin}
-                  className="text-xs text-[#8A9A86] hover:underline flex items-center gap-1.5"
-                >
-                  <span>{t.adminTitle}</span>
-                </button>
-              </li>
+              {isAdmin && (
+                <li className="pt-2">
+                  <button
+                    onClick={onOpenAdmin}
+                    className="text-xs text-[#8A9A86] hover:underline flex items-center gap-1.5"
+                  >
+                    <span>{t.adminTitle}</span>
+                  </button>
+                </li>
+              )}
             </ul>
           </div>
 
           {/* Col 4: Newsletter */}
-          <div className="lg:col-span-3 space-y-3">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-[#FAF9F6]">
-              {isRtl ? "النشرة الإخبارية والعروض" : "Offres & Nouveautés"}
-            </h4>
-            <p className="text-xs text-[#A89F91]">
-              {isRtl
-                ? "اشترك ليصلك جديد تشكيلاتنا وأكواد الخصم الحصرية في تونس."
-                : "Recevez en avant-première nos nouvelles collections et promotions privées."}
-            </p>
+          {(footerCfg?.newsletterVisible ?? true) && (
+            <div className="lg:col-span-3 space-y-3">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#FAF9F6]">
+                {isRtl
+                  ? (footerCfg?.newsletterTitleAr || "النشرة الإخبارية والعروض")
+                  : (footerCfg?.newsletterTitle || "Offres & Nouveautés")}
+              </h4>
+              <p className="text-xs text-[#A89F91]">
+                {isRtl
+                  ? (footerCfg?.newsletterDescAr || "اشترك ليصلك جديد تشكيلاتنا وأكواد الخصم الحصرية في تونس.")
+                  : (footerCfg?.newsletterDesc || "Recevez en avant-première nos nouvelles collections et promotions privées.")}
+              </p>
 
-            {subscribed ? (
-              <div className="p-2.5 bg-[#33302B] text-[#70826E] text-xs rounded-xl flex items-center gap-2">
-                <Check className="w-4 h-4" />
-                <span>{isRtl ? "شكراً لاشتراككم !" : "Merci pour votre inscription !"}</span>
-              </div>
-            ) : (
-              <form onSubmit={handleSubscribe} className="space-y-2">
-                <div className="flex gap-2">
-                  <input
-                    type="email"
-                    required
-                    value={newsletterEmail}
-                    onChange={(e) => setNewsletterEmail(e.target.value)}
-                    placeholder="votre@email.com"
-                    className="w-full px-3 py-2 text-xs bg-[#33302B] border border-[#4A453F] text-[#FAF9F6] rounded-xl focus:outline-none focus:border-[#8A9A86]"
-                  />
-                  <button
-                    type="submit"
-                    className="px-4 py-2 bg-[#FAF9F6] hover:bg-[#EFEAE2] text-[#2D2A26] text-xs font-bold rounded-xl transition-colors shrink-0"
-                  >
-                    OK
-                  </button>
+              {subscribed ? (
+                <div className="p-2.5 bg-[#33302B] text-[#70826E] text-xs rounded-xl flex items-center gap-2">
+                  <Check className="w-4 h-4" />
+                  <span>{isRtl ? "شكراً لاشتراككم !" : "Merci pour votre inscription !"}</span>
                 </div>
-              </form>
-            )}
-          </div>
+              ) : (
+                <form onSubmit={handleSubscribe} className="space-y-2">
+                  <div className="flex gap-2">
+                    <input
+                      type="email"
+                      required
+                      value={newsletterEmail}
+                      onChange={(e) => setNewsletterEmail(e.target.value)}
+                      placeholder="votre@email.com"
+                      className="w-full px-3 py-2 text-xs bg-[#33302B] border border-[#4A453F] text-[#FAF9F6] rounded-xl focus:outline-none focus:border-[#8A9A86]"
+                    />
+                    <button
+                      type="submit"
+                      className="px-4 py-2 bg-[#FAF9F6] hover:bg-[#EFEAE2] text-[#2D2A26] text-xs font-bold rounded-xl transition-colors shrink-0"
+                    >
+                      OK
+                    </button>
+                  </div>
+                </form>
+              )}
+            </div>
+          )}
         </div>
 
         {/* Bottom Strip */}
         <div className="pt-8 border-t border-[#3D3A36] flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#7C756B]">
-          <p>© {new Date().getFullYear()} {storeSettings.storeName}. {t.copyright}</p>
+          <p onDoubleClick={onOpenAdmin} className="select-none">
+            © {new Date().getFullYear()} {storeSettings.storeName}. {t.copyright}
+          </p>
           <div className="flex items-center gap-4">
             <span className="flex items-center gap-1">
-              <span>Conçu avec</span>
               <Heart className="w-3.5 h-3.5 text-[#D4A39D] fill-[#D4A39D]" />
-              <span>pour le confort de votre maison</span>
+              <span>{footerCfg?.bottomNote || "Conçu avec cœur pour le confort de votre maison"}</span>
             </span>
           </div>
         </div>

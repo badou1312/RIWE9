@@ -6,10 +6,42 @@
   --font-arabic: "Cairo", system-ui, sans-serif;
 }
 
+:root {
+  --riwaq-bg: #FAF9F6;
+  --riwaq-surface: #F7F4EE;
+  --riwaq-card: #FFFFFF;
+  --riwaq-border: #EAE4DC;
+  --riwaq-ink: #2D2A26;
+  --riwaq-muted: #7C756B;
+  --riwaq-accent: #70826E;
+  --riwaq-accent-soft: #8A9A86;
+  --riwaq-cta: #2D2A26;
+  --riwaq-cta-text: #FAF9F6;
+  --riwaq-footer-bg: #262421;
+  --riwaq-footer-text: #FAF9F6;
+  --riwaq-hero-frame-bg: #FFFFFF;
+  --riwaq-radius: 1rem;
+}
+
+.riwaq-storefront[data-heading-font="sans"] .font-serif {
+  font-family: var(--font-sans);
+  letter-spacing: -0.02em;
+}
+
+.riwaq-storefront[dir="rtl"][data-heading-font="sans"] .font-serif {
+  font-family: var(--font-arabic), var(--font-sans);
+}
+
+.riwaq-themed-card {
+  border-radius: var(--riwaq-radius);
+}
+
 @layer base {
-  html {
+  html,
+  body {
     scroll-behavior: smooth;
     font-family: var(--font-sans);
+    overflow-x: clip;
   }
 
   [dir="rtl"] {
@@ -35,4 +67,25 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #C4B9AA;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    height: auto !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Isolate active order receipt to avoid printing background pages or repeating fixed overlays */
+  body:has(.printable-order-slip) #root > div > *:not(:has(.printable-order-slip)) {
+    display: none !important;
+  }
 }

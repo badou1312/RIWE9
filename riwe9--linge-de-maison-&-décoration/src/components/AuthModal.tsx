@@ -11,7 +11,8 @@ import {
 } from 'lucide-react';
 import { UserAccount, Order, Language } from '../types';
 import { translations } from '../i18n/translations';
-import { loginUser, registerCustomer, logoutUser } from '../services/authService';
+import { loginUser, loginWithGoogle, registerCustomer, logoutUser, isFirebaseSessionActive } from '../services/authService';
+import { isFirebaseConfigured } from '../firebase/config';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -32,8 +33,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   currentLang,
   onOpenAdmin,
 }) => {
-  if (!isOpen) return null;
-
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
 
@@ -45,15 +44,34 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [errorMsg, setErrorMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
+  if (!isOpen) return null;
+
   // If user is logged in, filter their orders
   const userOrders = currentUser
     ? orders.filter(
         (o) =>
+          (o.userId && o.userId === currentUser.uid) ||
           (currentUser.email && o.notes?.includes(currentUser.email)) ||
           (currentUser.phone && o.phone === currentUser.phone) ||
           (currentUser.displayName && o.clientName.toLowerCase() === currentUser.displayName.toLowerCase())
       )
     : [];
+
+  const handleGoogleLogin = async () => {
+    setErrorMsg('');
+    setLoading(true);
+    try {
+      const user = await loginWithGoogle();
+      onUserChange(user);
+      if (user.role === 'admin') {
+        onOpenAdmin();
+      }
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Connexion Google annulée ou refusée.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -129,9 +147,20 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   </h3>
                   <p className="text-xs text-[#7C756B]">{currentUser.email}</p>
                   {currentUser.role === 'admin' && (
-                    <span className="inline-block mt-1 text-[10px] bg-[#70826E] text-white px-2 py-0.5 rounded font-bold uppercase tracking-wider">
-                      Administrateur
-                    </span>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                      <span className="inline-block text-[10px] bg-[#70826E] text-white px-2 py-0.5 rounded font-bold uppercase tracking-wider">
+                        Administrateur
+                      </span>
+                      {isFirebaseConfigured && (
+                        <span className={`inline-block text-[10px] px-2 py-0.5 rounded font-bold uppercase tracking-wider ${
+                          isFirebaseSessionActive()
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}>
+                          {isFirebaseSessionActive() ? 'Firebase Actif' : 'Session Locale'}
+                        </span>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -230,18 +259,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
               )}
 
+              {isFirebaseConfigured && (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={handleGoogleLogin}
+                    disabled={loading}
+                    className="w-full py-2.5 px-4 bg-white hover:bg-[#FAF9F6] text-[#2D2A26] border border-[#DDD5C9] rounded-xl text-xs sm:text-sm font-semibold flex items-center justify-center gap-2.5 shadow-sm transition-colors disabled:opacity-50"
+                  >
+                    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                      <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z" />
+                      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z" />
+                      <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z" />
+                      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z" />
+                    </svg>
+                    <span>Continuer avec Google (Firebase)</span>
+                  </button>
+
+                  <div className="relative flex items-center py-1">
+                    <div className="flex-grow border-t border-[#EAE4DC]" />
+                    <span className="shrink-0 mx-3 text-[10px] uppercase tracking-wider text-[#9E988F] font-semibold">
+                      ou par email
+                    </span>
+                    <div className="flex-grow border-t border-[#EAE4DC]" />
+                  </div>
+                </div>
+              )}
+
               {mode === 'login' ? (
                 <form onSubmit={handleLogin} className="space-y-3.5">
                   <div>
                     <label className="block text-xs font-semibold text-[#4A453F] mb-1">
-                      Email ou nom d'utilisateur
+                      Email ou Identifiant
                     </label>
                     <input
                       type="text"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="admin@riwaq.tn"
+                      placeholder="votre@email.com ou identifiant"
                       className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#EAE4DC] rounded-xl focus:outline-none focus:border-[#8A9A86]"
                     />
                   </div>
@@ -258,10 +314,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       placeholder="••••••••"
                       className="w-full px-3.5 py-2.5 text-sm bg-white border border-[#EAE4DC] rounded-xl focus:outline-none focus:border-[#8A9A86]"
                     />
-                  </div>
-
-                  <div className="text-[11px] text-[#7C756B] bg-[#F7F4EE] p-2.5 rounded-lg">
-                    💡 <strong>Astuce Accès Admin :</strong> Pour tester immédiatement l'administration, connectez-vous avec <code>admin@riwaq.tn</code> ou cliquez directement sur le bouton "Administration" dans la barre supérieure.
                   </div>
 
                   <button

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Trash2,
@@ -12,13 +12,19 @@ import { CartItem, Language, StoreSettings } from '../types';
 import { translations } from '../i18n/translations';
 import { validatePromoCode } from '../services/storeService';
 
+export interface AppliedPromoPayload {
+  code: string;
+  discount: number;
+  freeShipping?: boolean;
+}
+
 interface CartDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
   onUpdateQuantity: (cartItemId: string, newQty: number) => void;
   onRemoveItem: (cartItemId: string) => void;
-  onProceedToCheckout: (appliedPromo?: { code: string; discount: number }) => void;
+  onProceedToCheckout: (appliedPromo?: AppliedPromoPayload) => void;
   currentLang: Language;
   storeSettings: StoreSettings;
 }
@@ -33,13 +39,12 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   currentLang,
   storeSettings,
 }) => {
-  if (!isOpen) return null;
-
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
 
   const [promoCodeInput, setPromoCodeInput] = useState('');
   const [promoDiscount, setPromoDiscount] = useState<number>(0);
+  const [promoFreeShipping, setPromoFreeShipping] = useState<boolean>(false);
   const [appliedCode, setAppliedCode] = useState<string>('');
   const [promoError, setPromoError] = useState<string>('');
   const [isApplyingPromo, setIsApplyingPromo] = useState(false);
@@ -47,9 +52,35 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
   // Subtotal
   const subtotal = cartItems.reduce((acc, it) => acc + it.product.price * it.quantity, 0);
 
+  // Re-validate applied promo automatically whenever cart subtotal changes
+  useEffect(() => {
+    if (!appliedCode) return;
+    let cancelled = false;
+    validatePromoCode(appliedCode, subtotal)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.valid) {
+          setPromoDiscount(res.discount);
+          setPromoFreeShipping(res.freeShipping);
+          setPromoError('');
+        } else {
+          setPromoDiscount(0);
+          setPromoFreeShipping(false);
+          setAppliedCode('');
+          setPromoError(res.message || t.invalidPromo);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [subtotal, appliedCode, t.invalidPromo]);
+
+  if (!isOpen) return null;
+
   // Free shipping threshold logic
   const freeThreshold = storeSettings.freeShippingThreshold || 150;
-  const isShippingFree = subtotal >= freeThreshold || appliedCode === 'LIVRAISON';
+  const isShippingFree = subtotal >= freeThreshold || promoFreeShipping;
   const shippingFee = isShippingFree ? 0 : (storeSettings.standardShippingFee || 7);
 
   // Remaining for free shipping
@@ -69,18 +100,36 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
       const res = await validatePromoCode(promoCodeInput, subtotal);
       if (res.valid) {
         setPromoDiscount(res.discount);
+        setPromoFreeShipping(res.freeShipping);
         setAppliedCode(promoCodeInput.trim().toUpperCase());
         setPromoError('');
       } else {
+        setPromoDiscount(0);
+        setPromoFreeShipping(false);
+        setAppliedCode('');
         setPromoError(res.message || t.invalidPromo);
       }
+    } catch {
+      setPromoError(t.invalidPromo);
     } finally {
       setIsApplyingPromo(false);
     }
   };
 
+  const handleRemovePromo = () => {
+    setAppliedCode('');
+    setPromoDiscount(0);
+    setPromoFreeShipping(false);
+    setPromoCodeInput('');
+    setPromoError('');
+  };
+
   const handleCheckoutClick = () => {
-    onProceedToCheckout(appliedCode ? { code: appliedCode, discount: promoDiscount } : undefined);
+    onProceedToCheckout(
+      appliedCode
+        ? { code: appliedCode, discount: promoDiscount, freeShipping: promoFreeShipping }
+        : undefined
+    );
   };
 
   return (
@@ -262,10 +311,24 @@ export const CartDrawer: React.FC<CartDrawerProps> = ({
                 </div>
 
                 {appliedCode && (
-                  <p className="text-[11px] text-[#70826E] font-medium flex items-center gap-1">
-                    <Check className="w-3 h-3" />
-                    <span>{t.promoApplied} (-{promoDiscount} {t.currency})</span>
-                  </p>
+                  <div className="flex items-center justify-between text-[11px] text-[#70826E] font-medium pt-0.5">
+                    <p className="flex items-center gap-1">
+                      <Check className="w-3 h-3 shrink-0" />
+                      <span>
+                        {t.promoApplied}{' '}
+                        {promoFreeShipping
+                          ? `(${isRtl ? 'توصيل مجاني' : 'Livraison offerte'})`
+                          : `(-${promoDiscount} ${t.currency})`}
+                      </span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={handleRemovePromo}
+                      className="text-[#C06C54] hover:underline font-semibold"
+                    >
+                      {isRtl ? 'إلغاء' : 'Retirer'}
+                    </button>
+                  </div>
                 )}
                 {promoError && (
                   <p className="text-[11px] text-[#C06C54] font-medium">{promoError}</p>

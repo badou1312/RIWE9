@@ -7,7 +7,7 @@ import {
   Sparkles,
   Search
 } from 'lucide-react';
-import { Product, Category, Language, ProductVariantColor } from '../types';
+import { Product, Category, Language, ProductVariantColor, SiteSectionsConfig } from '../types';
 import { translations } from '../i18n/translations';
 import { ProductCard } from './ProductCard';
 
@@ -21,6 +21,7 @@ interface ProductCatalogProps {
   onToggleFavorite: (id: string) => void;
   onOpenQuickView: (product: Product) => void;
   onAddToCart: (product: Product, colorHex?: string, size?: string) => void;
+  sectionConfig?: SiteSectionsConfig['catalogSection'];
 }
 
 export const ProductCatalog: React.FC<ProductCatalogProps> = ({
@@ -33,6 +34,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
   onToggleFavorite,
   onOpenQuickView,
   onAddToCart,
+  sectionConfig,
 }) => {
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
@@ -125,18 +127,28 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
     onCategoryChange('all');
   };
 
+  if (sectionConfig && (!sectionConfig.visible || sectionConfig.deleted)) {
+    return null;
+  }
+
   return (
-    <section id="boutique" className="py-12 sm:py-16 bg-[#FAF9F6]">
+    <section id="boutique" className="py-12 sm:py-16 bg-[var(--riwaq-bg)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-8">
         {/* Section Header */}
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8">
           <div>
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#8A9A86] uppercase tracking-widest">
+            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[var(--riwaq-accent-soft)] uppercase tracking-widest">
               <Sparkles className="w-3.5 h-3.5" />
-              <span>{isRtl ? "المتجر والكتالوج" : "Boutique & Catalogue"}</span>
+              <span>
+                {isRtl
+                  ? (sectionConfig?.eyebrowAr || "المتجر والكتالوج")
+                  : (sectionConfig?.eyebrow || "Boutique & Catalogue")}
+              </span>
             </div>
-            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[#2D2A26] mt-1">
-              {t.allProducts}
+            <h2 className="font-serif text-2xl sm:text-4xl font-bold text-[var(--riwaq-ink)] mt-1">
+              {isRtl
+                ? (sectionConfig?.titleAr || t.allProducts)
+                : (sectionConfig?.title || t.allProducts)}
             </h2>
           </div>
 
@@ -146,8 +158,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               onClick={() => onCategoryChange('all')}
               className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                 selectedCategory === 'all'
-                  ? 'bg-[#2D2A26] text-white shadow-sm'
-                  : 'bg-white text-[#4A453F] border border-[#EAE4DC] hover:border-[#8A9A86]'
+                  ? 'bg-[var(--riwaq-cta)] text-[var(--riwaq-cta-text)] shadow-sm'
+                  : 'bg-[var(--riwaq-card)] text-[var(--riwaq-ink)] border border-[var(--riwaq-border)] hover:border-[var(--riwaq-accent)]'
               }`}
             >
               {isRtl ? "الكل" : "Tous"}
@@ -158,8 +170,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 onClick={() => onCategoryChange(c.slug)}
                 className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
                   selectedCategory === c.slug
-                    ? 'bg-[#2D2A26] text-white shadow-sm'
-                    : 'bg-white text-[#4A453F] border border-[#EAE4DC] hover:border-[#8A9A86]'
+                    ? 'bg-[var(--riwaq-cta)] text-[var(--riwaq-cta-text)] shadow-sm'
+                    : 'bg-[var(--riwaq-card)] text-[var(--riwaq-ink)] border border-[var(--riwaq-border)] hover:border-[var(--riwaq-accent)]'
                 }`}
               >
                 {isRtl && c.nameAr ? c.nameAr : c.name}
@@ -179,36 +191,36 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         </div>
 
         {/* Toolbar: Filters Toggle, Search, Sort & View Mode */}
-        <div className="bg-white rounded-2xl border border-[#EAE4DC] p-3 sm:p-4 mb-8 shadow-sm flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-[200px] max-w-md">
+        <div className="bg-[var(--riwaq-card)] riwaq-themed-card border border-[var(--riwaq-border)] p-3 sm:p-4 mb-6 sm:mb-8 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2 sm:gap-3 w-full sm:flex-1 min-w-0 sm:max-w-md">
             <button
               onClick={() => setShowMobileFilters(!showMobileFilters)}
-              className="lg:hidden px-3 py-2 bg-[#F7F4EE] hover:bg-[#EFEAE2] text-[#2D2A26] rounded-xl text-xs font-bold flex items-center gap-2 border border-[#EAE4DC]"
+              className="lg:hidden px-3 py-2 bg-[var(--riwaq-surface)] text-[var(--riwaq-ink)] rounded-xl text-xs font-bold flex items-center gap-1.5 border border-[var(--riwaq-border)] shrink-0"
             >
-              <SlidersHorizontal className="w-4 h-4 text-[#8A9A86]" />
+              <SlidersHorizontal className="w-4 h-4 text-[var(--riwaq-accent)]" />
               <span>Filtres</span>
             </button>
 
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-[#7C756B] absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2" />
+            <div className="relative flex-1 min-w-0">
+              <Search className="w-4 h-4 text-[var(--riwaq-muted)] absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Rechercher par nom..."
-                className="w-full pl-9 pr-3 rtl:pl-3 rtl:pr-9 py-2 text-xs bg-[#FAF9F6] border border-[#EAE4DC] rounded-xl focus:outline-none focus:border-[#8A9A86]"
+                className="w-full pl-9 pr-3 rtl:pl-3 rtl:pr-9 py-2 text-xs bg-[var(--riwaq-bg)] text-[var(--riwaq-ink)] border border-[var(--riwaq-border)] rounded-xl focus:outline-none focus:border-[var(--riwaq-accent)]"
               />
             </div>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center justify-between sm:justify-end gap-3 w-full sm:w-auto">
             {/* Sort Select */}
-            <div className="flex items-center gap-1.5 text-xs text-[#7C756B]">
-              <span className="hidden sm:inline font-medium">{t.sortBy} :</span>
+            <div className="flex items-center gap-1.5 text-xs text-[var(--riwaq-muted)] w-full sm:w-auto">
+              <span className="font-medium shrink-0">{t.sortBy} :</span>
               <select
                 value={sortBy}
                 onChange={(e: any) => setSortBy(e.target.value)}
-                className="text-xs bg-[#FAF9F6] border border-[#EAE4DC] rounded-xl px-2.5 py-2 text-[#2D2A26] font-medium focus:outline-none"
+                className="w-full sm:w-auto text-xs bg-[var(--riwaq-bg)] border border-[var(--riwaq-border)] rounded-xl px-2.5 py-2 text-[var(--riwaq-ink)] font-medium focus:outline-none"
               >
                 <option value="featured">{t.sortFeatured}</option>
                 <option value="price-asc">{t.sortPriceAsc}</option>
@@ -219,11 +231,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
             </div>
 
             {/* View Mode Toggle */}
-            <div className="hidden sm:flex items-center border border-[#EAE4DC] rounded-xl p-0.5 bg-[#FAF9F6]">
+            <div className="hidden sm:flex items-center border border-[var(--riwaq-border)] rounded-xl p-0.5 bg-[var(--riwaq-bg)]">
               <button
                 onClick={() => setViewMode('grid')}
                 className={`p-1.5 rounded-lg transition-colors ${
-                  viewMode === 'grid' ? 'bg-white shadow-sm text-[#2D2A26]' : 'text-[#7C756B] hover:text-[#2D2A26]'
+                  viewMode === 'grid' ? 'bg-[var(--riwaq-card)] shadow-sm text-[var(--riwaq-ink)]' : 'text-[var(--riwaq-muted)] hover:text-[var(--riwaq-ink)]'
                 }`}
                 title="Grille"
               >
@@ -232,7 +244,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               <button
                 onClick={() => setViewMode('list')}
                 className={`p-1.5 rounded-lg transition-colors ${
-                  viewMode === 'list' ? 'bg-white shadow-sm text-[#2D2A26]' : 'text-[#7C756B] hover:text-[#2D2A26]'
+                  viewMode === 'list' ? 'bg-[var(--riwaq-card)] shadow-sm text-[var(--riwaq-ink)]' : 'text-[var(--riwaq-muted)] hover:text-[var(--riwaq-ink)]'
                 }`}
                 title="Liste"
               >
@@ -246,15 +258,15 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
           {/* Desktop Filter Sidebar / Mobile Collapsible */}
           <aside className={`lg:col-span-3 space-y-6 ${showMobileFilters ? 'block' : 'hidden lg:block'}`}>
-            <div className="bg-white rounded-2xl border border-[#EAE4DC] p-5 space-y-6 shadow-sm sticky top-24">
-              <div className="flex items-center justify-between border-b border-[#F5F2EC] pb-3">
-                <h3 className="font-serif text-base font-bold text-[#2D2A26] flex items-center gap-2">
-                  <SlidersHorizontal className="w-4 h-4 text-[#8A9A86]" />
+            <div className="bg-[var(--riwaq-card)] riwaq-themed-card border border-[var(--riwaq-border)] p-5 space-y-6 shadow-sm sticky top-24">
+              <div className="flex items-center justify-between border-b border-[var(--riwaq-border)] pb-3">
+                <h3 className="font-serif text-base font-bold text-[var(--riwaq-ink)] flex items-center gap-2">
+                  <SlidersHorizontal className="w-4 h-4 text-[var(--riwaq-accent)]" />
                   <span>Filtres</span>
                 </h3>
                 <button
                   onClick={resetFilters}
-                  className="text-[11px] text-[#7C756B] hover:text-[#C06C54] flex items-center gap-1 transition-colors"
+                  className="text-[11px] text-[var(--riwaq-muted)] hover:text-[#C06C54] flex items-center gap-1 transition-colors"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>{t.resetFilters}</span>
@@ -263,9 +275,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
               {/* Price Filter Slider */}
               <div className="space-y-2">
-                <div className="flex items-center justify-between text-xs font-semibold text-[#2D2A26]">
+                <div className="flex items-center justify-between text-xs font-semibold text-[var(--riwaq-ink)]">
                   <span>{t.filterByPrice}</span>
-                  <span className="font-mono text-[#70826E] font-bold tabular-nums">
+                  <span className="font-mono text-[var(--riwaq-accent)] font-bold tabular-nums">
                     Jusqu'à {maxPrice} {t.currency}
                   </span>
                 </div>
@@ -276,9 +288,9 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                   step="5"
                   value={maxPrice}
                   onChange={(e) => setMaxPrice(Number(e.target.value))}
-                  className="w-full accent-[#70826E] cursor-pointer"
+                  className="w-full accent-[var(--riwaq-accent)] cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-[#9E988F] font-mono">
+                <div className="flex justify-between text-[10px] text-[var(--riwaq-muted)] font-mono">
                   <span>40 DT</span>
                   <span>260 DT</span>
                 </div>
@@ -286,8 +298,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
               {/* Colors Filter */}
               {allColors.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[#F5F2EC]">
-                  <span className="text-xs font-semibold text-[#2D2A26] block">
+                <div className="space-y-2 pt-2 border-t border-[var(--riwaq-border)]">
+                  <span className="text-xs font-semibold text-[var(--riwaq-ink)] block">
                     {t.filterByColor}
                   </span>
                   <div className="flex flex-wrap gap-2">
@@ -295,8 +307,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                       onClick={() => setSelectedColor('')}
                       className={`px-2 py-1 rounded text-[11px] border transition-colors ${
                         selectedColor === ''
-                          ? 'bg-[#2D2A26] text-white border-[#2D2A26]'
-                          : 'bg-[#FAF9F6] text-[#4A453F] border-[#EAE4DC]'
+                          ? 'bg-[var(--riwaq-cta)] text-[var(--riwaq-cta-text)] border-[var(--riwaq-cta)]'
+                          : 'bg-[var(--riwaq-bg)] text-[var(--riwaq-ink)] border-[var(--riwaq-border)]'
                       }`}
                     >
                       Toutes
@@ -307,7 +319,7 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         onClick={() => setSelectedColor(selectedColor === c.hex ? '' : c.hex)}
                         className={`w-6 h-6 rounded-full border-2 transition-all flex items-center justify-center ${
                           selectedColor === c.hex
-                            ? 'border-[#2D2A26] scale-110 shadow-sm ring-2 ring-black/10'
+                            ? 'border-[var(--riwaq-ink)] scale-110 shadow-sm ring-2 ring-black/10'
                             : 'border-transparent hover:scale-105'
                         }`}
                         style={{ backgroundColor: c.hex }}
@@ -320,8 +332,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
               {/* Sizes Filter */}
               {allSizes.length > 0 && (
-                <div className="space-y-2 pt-2 border-t border-[#F5F2EC]">
-                  <span className="text-xs font-semibold text-[#2D2A26] block">
+                <div className="space-y-2 pt-2 border-t border-[var(--riwaq-border)]">
+                  <span className="text-xs font-semibold text-[var(--riwaq-ink)] block">
                     {t.filterBySize}
                   </span>
                   <div className="flex flex-wrap gap-1.5">
@@ -331,8 +343,8 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                         onClick={() => setSelectedSize(selectedSize === sz ? '' : sz)}
                         className={`px-2.5 py-1 text-[11px] rounded-lg border transition-colors ${
                           selectedSize === sz
-                            ? 'bg-[#2D2A26] text-white border-[#2D2A26]'
-                            : 'bg-white text-[#4A453F] border-[#EAE4DC] hover:border-[#8A9A86]'
+                            ? 'bg-[var(--riwaq-cta)] text-[var(--riwaq-cta-text)] border-[var(--riwaq-cta)]'
+                            : 'bg-[var(--riwaq-card)] text-[var(--riwaq-ink)] border-[var(--riwaq-border)] hover:border-[var(--riwaq-accent)]'
                         }`}
                       >
                         {sz}
@@ -343,23 +355,23 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
               )}
 
               {/* Availability Toggles */}
-              <div className="space-y-2.5 pt-2 border-t border-[#F5F2EC] text-xs">
-                <label className="flex items-center gap-2 text-[#4A453F] cursor-pointer">
+              <div className="space-y-2.5 pt-2 border-t border-[var(--riwaq-border)] text-xs">
+                <label className="flex items-center gap-2 text-[var(--riwaq-ink)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={onlyInStock}
                     onChange={(e) => setOnlyInStock(e.target.checked)}
-                    className="rounded border-[#EAE4DC] text-[#70826E] focus:ring-[#70826E]"
+                    className="rounded border-[var(--riwaq-border)] accent-[var(--riwaq-accent)]"
                   />
                   <span>{t.inStockOnly}</span>
                 </label>
 
-                <label className="flex items-center gap-2 text-[#4A453F] cursor-pointer">
+                <label className="flex items-center gap-2 text-[var(--riwaq-ink)] cursor-pointer">
                   <input
                     type="checkbox"
                     checked={onlyPromo}
                     onChange={(e) => setOnlyPromo(e.target.checked)}
-                    className="rounded border-[#EAE4DC] text-[#70826E] focus:ring-[#70826E]"
+                    className="rounded border-[var(--riwaq-border)] accent-[var(--riwaq-accent)]"
                   />
                   <span>{t.onPromoOnly}</span>
                 </label>
@@ -369,20 +381,20 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
 
           {/* Products Grid Column */}
           <div className="lg:col-span-9 space-y-6">
-            <div className="flex items-center justify-between text-xs text-[#7C756B]">
+            <div className="flex items-center justify-between text-xs text-[var(--riwaq-muted)]">
               <span>
                 <strong>{filteredProducts.length}</strong> {t.itemsCount} affiché(s)
               </span>
             </div>
 
             {filteredProducts.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-[#EAE4DC] p-12 text-center space-y-3">
-                <p className="text-base font-serif font-bold text-[#2D2A26]">
+              <div className="bg-[var(--riwaq-card)] riwaq-themed-card border border-[var(--riwaq-border)] p-12 text-center space-y-3">
+                <p className="text-base font-serif font-bold text-[var(--riwaq-ink)]">
                   {t.noProductsFound}
                 </p>
                 <button
                   onClick={resetFilters}
-                  className="px-4 py-2 bg-[#2D2A26] text-white text-xs font-semibold rounded-xl hover:bg-[#3D3A36] transition-colors"
+                  className="px-4 py-2 bg-[var(--riwaq-cta)] text-[var(--riwaq-cta-text)] text-xs font-semibold rounded-xl hover:opacity-90 transition-colors"
                 >
                   {t.resetFilters}
                 </button>
@@ -407,11 +419,11 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                 {filteredProducts.map((prod) => (
                   <div
                     key={prod.id}
-                    className="flex flex-col sm:flex-row gap-4 p-4 rounded-2xl border border-[#EAE4DC] bg-white hover:border-[#8A9A86] transition-all hover:shadow-md"
+                    className="flex flex-col sm:flex-row gap-4 p-4 riwaq-themed-card border border-[var(--riwaq-border)] bg-[var(--riwaq-card)] hover:border-[var(--riwaq-accent)] transition-all hover:shadow-md"
                   >
                     <div
                       onClick={() => onOpenQuickView(prod)}
-                      className="w-full sm:w-48 aspect-square rounded-xl overflow-hidden bg-[#F7F4EE] cursor-pointer shrink-0"
+                      className="w-full sm:w-48 aspect-square rounded-xl overflow-hidden bg-[var(--riwaq-surface)] cursor-pointer shrink-0"
                     >
                       <img
                         src={prod.images[0]}
@@ -424,31 +436,31 @@ export const ProductCatalog: React.FC<ProductCatalogProps> = ({
                     <div className="flex-1 flex flex-col justify-between space-y-3">
                       <div>
                         <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-semibold text-[#8A9A86] uppercase">
+                          <span className="text-[11px] font-semibold text-[var(--riwaq-accent)] uppercase">
                             {prod.category}
                           </span>
-                          <span className="font-serif text-lg font-bold text-[#2D2A26] tabular-nums">
+                          <span className="font-serif text-lg font-bold text-[var(--riwaq-ink)] tabular-nums">
                             {prod.price} {t.currency}
                           </span>
                         </div>
                         <h3
                           onClick={() => onOpenQuickView(prod)}
-                          className="font-serif text-lg font-bold text-[#2D2A26] cursor-pointer hover:text-[#8A9A86]"
+                          className="font-serif text-lg font-bold text-[var(--riwaq-ink)] cursor-pointer hover:text-[var(--riwaq-accent)]"
                         >
                           {isRtl && prod.nameAr ? prod.nameAr : prod.name}
                         </h3>
-                        <p className="text-xs text-[#7C756B] line-clamp-2 mt-1">
+                        <p className="text-xs text-[var(--riwaq-muted)] line-clamp-2 mt-1">
                           {isRtl && prod.descriptionAr ? prod.descriptionAr : prod.description}
                         </p>
                       </div>
 
-                      <div className="flex items-center justify-between pt-2 border-t border-[#F5F2EC]">
-                        <span className="text-xs text-[#70826E] font-medium">
+                      <div className="flex items-center justify-between pt-2 border-t border-[var(--riwaq-border)]">
+                        <span className="text-xs text-[var(--riwaq-accent)] font-medium">
                           {prod.inStock ? t.inStockStatus : t.outOfStockStatus}
                         </span>
                         <button
                           onClick={() => onAddToCart(prod)}
-                          className="px-4 py-2 bg-[#2D2A26] hover:bg-[#3D3A36] text-white text-xs font-semibold rounded-xl"
+                          className="px-4 py-2 bg-[var(--riwaq-cta)] hover:opacity-90 text-[var(--riwaq-cta-text)] text-xs font-semibold rounded-xl"
                         >
                           {t.addToCart}
                         </button>

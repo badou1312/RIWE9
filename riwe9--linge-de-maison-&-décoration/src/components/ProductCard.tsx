@@ -28,10 +28,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const secondaryImage = product.images[1] || mainImage;
 
   return (
-    <div className="group relative flex flex-col bg-white rounded-2xl border border-[#EAE4DC] hover:border-[#D8CEBF] overflow-hidden transition-all duration-300 hover:shadow-md">
+    <div className="group relative flex flex-col bg-[var(--riwaq-card)] riwaq-themed-card border border-[var(--riwaq-border)] hover:border-[var(--riwaq-accent)] overflow-hidden transition-all duration-300 hover:shadow-md">
       {/* Product Image Frame */}
       <div
-        className="relative aspect-[4/3] sm:aspect-square bg-[#F7F4EE] overflow-hidden cursor-pointer"
+        className="relative aspect-[4/3] sm:aspect-square bg-[var(--riwaq-surface)] overflow-hidden cursor-pointer"
         onClick={() => onOpenQuickView(product)}
       >
         <img
@@ -61,12 +61,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             </span>
           )}
           {product.isNew && !product.isPromo && (
-            <span className="px-2.5 py-0.5 rounded-md bg-[#70826E] text-white text-[11px] font-bold tracking-wide shadow-sm">
+            <span className="px-2.5 py-0.5 rounded-md bg-[var(--riwaq-accent)] text-white text-[11px] font-bold tracking-wide shadow-sm">
               {t.newBadge}
             </span>
           )}
           {product.isBestseller && !product.isPromo && (
-            <span className="px-2.5 py-0.5 rounded-md bg-[#2D2A26] text-white text-[11px] font-bold tracking-wide shadow-sm">
+            <span className="px-2.5 py-0.5 rounded-md bg-[var(--riwaq-cta)] text-[var(--riwaq-cta-text)] text-[11px] font-bold tracking-wide shadow-sm">
               {t.bestsellerBadge}
             </span>
           )}
@@ -115,18 +115,18 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       <div className="p-4 flex-1 flex flex-col justify-between space-y-3">
         <div className="space-y-1.5">
           {/* Rating */}
-          <div className="flex items-center gap-1.5 text-xs text-[#7C756B]">
+          <div className="flex items-center gap-1.5 text-xs text-[var(--riwaq-muted)]">
             <div className="flex items-center text-[#D4A017]">
               <Star className="w-3.5 h-3.5 fill-current" />
             </div>
-            <span className="font-semibold text-[#2D2A26]">{product.rating || 4.9}</span>
+            <span className="font-semibold text-[var(--riwaq-ink)]">{product.rating || 4.9}</span>
             <span>({product.reviewCount || 12})</span>
           </div>
 
           {/* Product Title */}
           <h3
             onClick={() => onOpenQuickView(product)}
-            className="font-serif text-base font-bold text-[#2D2A26] line-clamp-1 hover:text-[#8A9A86] cursor-pointer transition-colors"
+            className="font-serif text-base font-bold text-[var(--riwaq-ink)] line-clamp-1 hover:text-[var(--riwaq-accent)] cursor-pointer transition-colors"
             title={displayName}
           >
             {displayName}
@@ -134,11 +134,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
           {/* Price & Old Price */}
           <div className="flex items-baseline gap-2">
-            <span className="font-serif text-lg font-bold text-[#2D2A26] tabular-nums">
+            <span className="font-serif text-lg font-bold text-[var(--riwaq-ink)] tabular-nums">
               {product.price} {t.currency}
             </span>
             {product.oldPrice && (
-              <span className="text-xs text-[#9E988F] line-through tabular-nums">
+              <span className="text-xs text-[var(--riwaq-muted)] opacity-75 line-through tabular-nums">
                 {product.oldPrice} {t.currency}
               </span>
             )}
@@ -146,7 +146,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         </div>
 
         {/* Available Color Swatches & Sizes Info */}
-        <div className="pt-2 border-t border-[#F5F2EC] flex items-center justify-between text-xs text-[#7C756B]">
+        <div className="pt-2 border-t border-[var(--riwaq-border)] flex items-center justify-between text-xs text-[var(--riwaq-muted)]">
           <div className="flex items-center gap-1">
             {product.colors.slice(0, 3).map((col, idx) => (
               <span
@@ -157,11 +157,11 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               />
             ))}
             {product.colors.length > 3 && (
-              <span className="text-[10px] text-[#9E988F]">+{product.colors.length - 3}</span>
+              <span className="text-[10px] opacity-80">+{product.colors.length - 3}</span>
             )}
           </div>
 
-          <span className="text-[11px] text-[#9E988F]">
+          <span className="text-[11px] opacity-80">
             {product.sizes[0]?.split(' ')[0]}
           </span>
         </div>
@@ -173,7 +173,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             const defaultSize = product.sizes[0];
             onAddToCart(product, defaultColor?.hex, defaultSize);
           }}
-          className="w-full mt-2 py-2.5 px-4 bg-[#F7F4EE] hover:bg-[#2D2A26] text-[#2D2A26] hover:text-[#FAF9F6] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all duration-200 active:scale-95"
+          className="w-full mt-2 py-2.5 px-4 bg-[var(--riwaq-surface)] hover:bg-[var(--riwaq-cta)] text-[var(--riwaq-ink)] hover:text-[var(--riwaq-cta-text)] rounded-xl text-xs font-semibold flex items-center justify-center gap-2 transition-all duration-200 active:scale-95"
         >
           <ShoppingBag className="w-3.5 h-3.5" />
           <span>{t.addToCart}</span>

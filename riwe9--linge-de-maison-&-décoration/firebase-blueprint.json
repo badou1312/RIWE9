@@ -2,14 +2,15 @@
   "entities": {
     "Product": {
       "title": "Product",
-      "description": "Represents an e-commerce product in the catalog",
+      "description": "Represents an e-commerce product in the RIWAQ catalog",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Unique product ID" },
+        "id": { "type": "string", "description": "Unique product ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "description": "Product name in French", "maxLength": 200 },
         "nameAr": { "type": "string", "description": "Product name in Arabic", "maxLength": 200 },
         "slug": { "type": "string", "description": "URL slug", "maxLength": 200 },
         "description": { "type": "string", "description": "Product description", "maxLength": 5000 },
+        "descriptionAr": { "type": "string", "description": "Product description in Arabic", "maxLength": 5000 },
         "category": { "type": "string", "description": "Category slug", "maxLength": 100 },
         "price": { "type": "number", "description": "Price in Tunisian Dinars (DT)" },
         "oldPrice": { "type": "number", "description": "Original price if discounted" },
@@ -22,8 +23,12 @@
         "sizes": { "type": "array", "description": "Available size options" },
         "inStock": { "type": "boolean", "description": "Stock availability flag" },
         "stockCount": { "type": "number", "description": "Quantity in inventory" },
-        "createdAt": { "type": "string", "description": "Creation timestamp ISO" },
-        "updatedAt": { "type": "string", "description": "Update timestamp ISO" }
+        "tags": { "type": "array", "description": "Product search tags" },
+        "details": { "type": "object", "description": "Composition and care details" },
+        "rating": { "type": "number", "description": "Average rating" },
+        "reviewCount": { "type": "number", "description": "Number of reviews" },
+        "createdAt": { "type": "string", "description": "Creation timestamp ISO", "maxLength": 64 },
+        "updatedAt": { "type": "string", "description": "Update timestamp ISO", "maxLength": 64 }
       },
       "required": ["id", "name", "category", "price", "images", "inStock"]
     },
@@ -32,12 +37,14 @@
       "description": "Product category definition",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Category unique ID" },
+        "id": { "type": "string", "description": "Category unique ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "name": { "type": "string", "description": "Category name in French", "maxLength": 100 },
         "nameAr": { "type": "string", "description": "Category name in Arabic", "maxLength": 100 },
         "slug": { "type": "string", "description": "Category slug", "maxLength": 100 },
-        "image": { "type": "string", "description": "Category visual thumbnail" },
-        "description": { "type": "string", "description": "Category summary" }
+        "image": { "type": "string", "description": "Category visual thumbnail", "maxLength": 900000 },
+        "description": { "type": "string", "description": "Category summary", "maxLength": 1000 },
+        "descriptionAr": { "type": "string", "description": "Category summary in Arabic", "maxLength": 1000 },
+        "productCount": { "type": "number", "description": "Cached product count" }
       },
       "required": ["id", "name", "slug"]
     },
@@ -46,7 +53,7 @@
       "description": "Customer purchase order with Cash on Delivery",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Order unique ID" },
+        "id": { "type": "string", "description": "Order unique ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "orderNumber": { "type": "string", "description": "Human-readable order tracking number", "maxLength": 50 },
         "clientName": { "type": "string", "description": "Full name of the client", "maxLength": 150 },
         "phone": { "type": "string", "description": "Primary Tunisian telephone", "maxLength": 30 },
@@ -67,25 +74,26 @@
           "description": "Order lifecycle status",
           "enum": ["pending", "confirmed", "processing", "shipped", "delivered", "cancelled"]
         },
-        "userId": { "type": "string", "description": "Client user ID if authenticated" },
-        "createdAt": { "type": "string", "description": "Order creation date" },
-        "updatedAt": { "type": "string", "description": "Order update date" }
+        "userId": { "type": "string", "description": "Client user ID if authenticated", "maxLength": 128 },
+        "createdAt": { "type": "string", "description": "Order creation date", "maxLength": 64 },
+        "updatedAt": { "type": "string", "description": "Order update date", "maxLength": 64 }
       },
-      "required": ["id", "orderNumber", "clientName", "phone", "governorate", "address", "items", "total", "status"]
+      "required": ["id", "orderNumber", "clientName", "phone", "governorate", "delegation", "address", "items", "subtotal", "shippingFee", "discountAmount", "total", "paymentMethod", "status", "createdAt"]
     },
     "Promotion": {
       "title": "Promotion",
       "description": "Promotional coupon code",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Unique promo ID" },
+        "id": { "type": "string", "description": "Unique promo ID", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "code": { "type": "string", "description": "Coupon voucher code", "maxLength": 50 },
         "type": { "type": "string", "enum": ["percent", "fixed", "free_shipping"] },
         "value": { "type": "number", "description": "Percentage or fixed DT amount" },
         "minAmount": { "type": "number", "description": "Minimum cart amount to apply" },
-        "startDate": { "type": "string", "description": "Start ISO date" },
-        "endDate": { "type": "string", "description": "Expiry ISO date" },
-        "isActive": { "type": "boolean", "description": "Active status" }
+        "startDate": { "type": "string", "description": "Start ISO date", "maxLength": 64 },
+        "endDate": { "type": "string", "description": "Expiry ISO date", "maxLength": 64 },
+        "isActive": { "type": "boolean", "description": "Active status" },
+        "usageCount": { "type": "number", "description": "Number of times used" }
       },
       "required": ["id", "code", "type", "value", "isActive"]
     },
@@ -96,21 +104,71 @@
       "properties": {
         "storeName": { "type": "string", "maxLength": 100 },
         "storeTagline": { "type": "string", "maxLength": 200 },
-        "logoUrl": { "type": "string" },
+        "storeNameAr": { "type": "string", "maxLength": 100 },
+        "storeTaglineAr": { "type": "string", "maxLength": 200 },
+        "logoUrl": { "type": "string", "maxLength": 900000 },
         "bannerTitle": { "type": "string", "maxLength": 200 },
         "bannerSubtitle": { "type": "string", "maxLength": 500 },
         "bannerCta": { "type": "string", "maxLength": 100 },
-        "bannerImage": { "type": "string" },
+        "bannerTitleAr": { "type": "string", "maxLength": 200 },
+        "bannerSubtitleAr": { "type": "string", "maxLength": 500 },
+        "bannerCtaAr": { "type": "string", "maxLength": 100 },
+        "bannerImage": { "type": "string", "maxLength": 900000 },
         "phone": { "type": "string", "maxLength": 30 },
         "whatsapp": { "type": "string", "maxLength": 30 },
         "email": { "type": "string", "maxLength": 100 },
         "address": { "type": "string", "maxLength": 250 },
-        "facebookUrl": { "type": "string" },
-        "instagramUrl": { "type": "string" },
+        "facebookUrl": { "type": "string", "maxLength": 500 },
+        "instagramUrl": { "type": "string", "maxLength": 500 },
+        "tiktokUrl": { "type": "string", "maxLength": 500 },
         "standardShippingFee": { "type": "number" },
-        "freeShippingThreshold": { "type": "number" }
+        "freeShippingThreshold": { "type": "number" },
+        "termsText": { "type": "string", "maxLength": 2000 },
+        "returnPolicyText": { "type": "string", "maxLength": 2000 },
+        "firebaseConfigured": { "type": "boolean" },
+        "siteSections": { "type": "object", "description": "Editable visibility, content, testimonials, and custom storefront sections" },
+        "theme": { "type": "object", "description": "Storefront theme palette, typography, radius, and hero photo display config" }
       },
       "required": ["storeName", "standardShippingFee", "freeShippingThreshold"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized store administrator record",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "maxLength": 150 },
+        "grantedAt": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["uid", "email"]
+    },
+    "AdminEmailAccess": {
+      "title": "AdminEmailAccess",
+      "description": "Authorized Google/Email administrator allowlist record keyed by lowercase email",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "maxLength": 150 },
+        "label": { "type": "string", "maxLength": 100 },
+        "addedAt": { "type": "string", "maxLength": 64 },
+        "addedBy": { "type": "string", "maxLength": 150 }
+      },
+      "required": ["email", "addedAt"]
+    },
+    "AdminCredential": {
+      "title": "AdminCredential",
+      "description": "Additional administrator credential entry with hashed password and optional Google email access",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 100 },
+        "identifier": { "type": "string", "maxLength": 150 },
+        "passwordHash": { "type": "string", "maxLength": 128 },
+        "allowGoogleAuth": { "type": "boolean" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "createdBy": { "type": "string", "maxLength": 150 }
+      },
+      "required": ["id", "label", "identifier", "allowGoogleAuth", "isActive", "createdAt"]
     }
   },
   "firestore": {
@@ -130,9 +188,21 @@
       "schema": { "$ref": "#/entities/Promotion" },
       "description": "Store discount coupons and promotions"
     },
-    "/settings/store": {
+    "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/StoreSettings" },
       "description": "Store configuration and dynamic homepage texts"
+    },
+    "/admins/{adminId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized administrator registry"
+    },
+    "/adminEmails/{email}": {
+      "schema": { "$ref": "#/entities/AdminEmailAccess" },
+      "description": "Additional authorized administrator email addresses for Google Sign-In"
+    },
+    "/adminCredentials/{credId}": {
+      "schema": { "$ref": "#/entities/AdminCredential" },
+      "description": "Additional administrator login credentials managed by verified admins"
     }
   }
 }

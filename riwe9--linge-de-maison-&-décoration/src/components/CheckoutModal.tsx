@@ -1,22 +1,25 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Truck,
   Banknote,
   ShieldCheck,
   CheckCircle2,
-  AlertCircle
+  AlertCircle,
+  Tag,
+  Check
 } from 'lucide-react';
 import { CartItem, Order, Language, StoreSettings } from '../types';
 import { TUNISIAN_GOVERNORATES } from '../data/tunisiaData';
 import { translations } from '../i18n/translations';
-import { createOrder } from '../services/storeService';
+import { createOrder, validatePromoCode } from '../services/storeService';
+import { AppliedPromoPayload } from './CartDrawer';
 
 interface CheckoutModalProps {
   isOpen: boolean;
   onClose: () => void;
   cartItems: CartItem[];
-  appliedPromo?: { code: string; discount: number };
+  appliedPromo?: AppliedPromoPayload;
   currentLang: Language;
   storeSettings: StoreSettings;
   onOrderSuccess: (order: Order) => void;
@@ -31,8 +34,6 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   storeSettings,
   onOrderSuccess,
 }) => {
-  if (!isOpen) return null;
-
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
 
@@ -46,12 +47,64 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const [activePromo, setActivePromo] = useState<AppliedPromoPayload | undefined>(appliedPromo);
+  const [promoInput, setPromoInput] = useState(appliedPromo?.code || '');
+  const [promoFeedback, setPromoFeedback] = useState<{ ok: boolean; text: string } | null>(null);
+  const [isCheckingPromo, setIsCheckingPromo] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setActivePromo(appliedPromo);
+      setPromoInput(appliedPromo?.code || '');
+      setPromoFeedback(null);
+    }
+  }, [isOpen, appliedPromo]);
+
+  if (!isOpen) return null;
+
   // Calculations
   const subtotal = cartItems.reduce((acc, it) => acc + it.product.price * it.quantity, 0);
-  const discountAmount = appliedPromo?.discount || 0;
-  const isFreeShipping = subtotal >= (storeSettings.freeShippingThreshold || 150) || appliedPromo?.code === 'LIVRAISON';
+  const discountAmount = activePromo?.discount || 0;
+  const isFreeShipping =
+    subtotal >= (storeSettings.freeShippingThreshold || 150) || Boolean(activePromo?.freeShipping);
   const shippingFee = isFreeShipping ? 0 : (storeSettings.standardShippingFee || 7);
   const total = Math.max(0, subtotal - discountAmount + shippingFee);
+
+  const handleApplyCheckoutPromo = async () => {
+    if (!promoInput.trim()) return;
+    setIsCheckingPromo(true);
+    setPromoFeedback(null);
+    try {
+      const res = await validatePromoCode(promoInput, subtotal);
+      if (res.valid) {
+        const clean = promoInput.trim().toUpperCase();
+        setActivePromo({
+          code: clean,
+          discount: res.discount,
+          freeShipping: res.freeShipping,
+        });
+        setPromoFeedback({
+          ok: true,
+          text: res.freeShipping
+            ? `${t.promoApplied} (${isRtl ? 'توصيل مجاني' : 'Livraison offerte'})`
+            : `${t.promoApplied} (-${res.discount} ${t.currency})`,
+        });
+      } else {
+        setActivePromo(undefined);
+        setPromoFeedback({ ok: false, text: res.message || t.invalidPromo });
+      }
+    } catch {
+      setPromoFeedback({ ok: false, text: t.invalidPromo });
+    } finally {
+      setIsCheckingPromo(false);
+    }
+  };
+
+  const handleRemoveCheckoutPromo = () => {
+    setActivePromo(undefined);
+    setPromoInput('');
+    setPromoFeedback(null);
+  };
 
   // Active delegations for selected governorate
   const currentGovData = TUNISIAN_GOVERNORATES.find((g) => g.name === selectedGov) || TUNISIAN_GOVERNORATES[0];
@@ -113,7 +166,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
         subtotal,
         shippingFee,
         discountAmount,
-        promoCode: appliedPromo?.code,
+        promoCode: activePromo?.code,
         total,
         paymentMethod: 'cod',
       });
@@ -312,8 +365,49 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
             </div>
           </div>
 
-          {/* Section 3: Récapitulatif commande */}
-          <div className="p-4 bg-[#FAF9F6] rounded-xl border border-[#EAE4DC] space-y-2.5 text-xs text-[#615B52]">
+          {/* Section 3: Code Promo & Récapitulatif commande */}
+          <div className="p-4 bg-[#FAF9F6] rounded-xl border border-[#EAE4DC] space-y-3 text-xs text-[#615B52]">
+            <div className="space-y-1.5 pb-2 border-b border-[#EAE4DC]">
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Tag className="w-3.5 h-3.5 text-[#9E988F] absolute left-3 rtl:left-auto rtl:right-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={promoInput}
+                    onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
+                    placeholder={t.promoCodePlaceholder}
+                    className="w-full pl-8 pr-3 rtl:pl-3 rtl:pr-8 py-2 text-xs bg-white border border-[#EAE4DC] rounded-lg focus:outline-none focus:border-[#8A9A86] uppercase"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleApplyCheckoutPromo}
+                  disabled={isCheckingPromo || !promoInput.trim()}
+                  className="px-3.5 py-2 bg-[#2D2A26] text-white text-xs font-semibold rounded-lg hover:bg-[#3D3A36] disabled:opacity-50"
+                >
+                  {isCheckingPromo ? '...' : t.applyPromo}
+                </button>
+              </div>
+              {activePromo && (
+                <div className="flex items-center justify-between text-[11px] text-[#70826E] font-semibold">
+                  <span className="flex items-center gap-1">
+                    <Check className="w-3 h-3" />
+                    {promoFeedback?.text || `${t.promoApplied} (${activePromo.code})`}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleRemoveCheckoutPromo}
+                    className="text-[#C06C54] hover:underline"
+                  >
+                    {isRtl ? 'إلغاء' : 'Retirer'}
+                  </button>
+                </div>
+              )}
+              {promoFeedback && !promoFeedback.ok && (
+                <p className="text-[11px] text-[#C06C54] font-medium">{promoFeedback.text}</p>
+              )}
+            </div>
+
             <div className="flex justify-between">
               <span>Articles ({cartItems.reduce((a, b) => a + b.quantity, 0)}) :</span>
               <span className="font-semibold text-[#2D2A26] tabular-nums">{subtotal} {t.currency}</span>
@@ -321,7 +415,7 @@ export const CheckoutModal: React.FC<CheckoutModalProps> = ({
 
             {discountAmount > 0 && (
               <div className="flex justify-between text-[#C06C54]">
-                <span>Réduction ({appliedPromo?.code}) :</span>
+                <span>Réduction ({activePromo?.code}) :</span>
                 <span className="font-bold tabular-nums">-{discountAmount} {t.currency}</span>
               </div>
             )}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   X,
   Star,
@@ -6,10 +6,11 @@ import {
   ShoppingBag,
   Zap,
   Truck,
-  ShieldCheck,
-  RefreshCw,
   Heart,
-  Share2
+  Share2,
+  Copy,
+  MessageCircle,
+  ExternalLink
 } from 'lucide-react';
 import { Product, ProductVariantColor, Language } from '../types';
 import { translations } from '../i18n/translations';
@@ -37,17 +38,32 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
   onToggleFavorite,
   onSelectProduct,
 }) => {
+  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
+  const [selectedColor, setSelectedColor] = useState<ProductVariantColor>(
+    product?.colors[0] || { name: 'Défaut', hex: '#FAF9F6' }
+  );
+  const [selectedSize, setSelectedSize] = useState<string>(product?.sizes[0] || 'Taille Unique');
+  const [quantity, setQuantity] = useState(1);
+  const [activeTab, setActiveTab] = useState<'details' | 'care' | 'delivery'>('details');
+  const [zoomed, setZoomed] = useState(false);
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
+  const [copiedLink, setCopiedLink] = useState(false);
+
+  useEffect(() => {
+    if (!product) return;
+    setSelectedImageIndex(0);
+    setSelectedColor(product.colors[0] || { name: 'Défaut', hex: '#FAF9F6' });
+    setSelectedSize(product.sizes[0] || 'Taille Unique');
+    setQuantity(1);
+    setZoomed(false);
+    setShareMenuOpen(false);
+    setCopiedLink(false);
+  }, [product?.id]);
+
   if (!product) return null;
 
   const t = translations[currentLang];
   const isRtl = currentLang === 'ar';
-
-  const [selectedImageIndex, setSelectedImageIndex] = useState(0);
-  const [selectedColor, setSelectedColor] = useState<ProductVariantColor>(product.colors[0] || { name: 'Défaut', hex: '#FAF9F6' });
-  const [selectedSize, setSelectedSize] = useState<string>(product.sizes[0] || 'Taille Unique');
-  const [quantity, setQuantity] = useState(1);
-  const [activeTab, setActiveTab] = useState<'details' | 'care' | 'delivery'>('details');
-  const [zoomed, setZoomed] = useState(false);
 
   const displayName = isRtl && product.nameAr ? product.nameAr : product.name;
   const displayDesc = isRtl && product.descriptionAr ? product.descriptionAr : product.description;
@@ -59,24 +75,79 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
     .filter((p) => p.category === product.category && p.id !== product.id)
     .slice(0, 3);
 
-  const handleShare = () => {
-    if (navigator.share) {
-      navigator.share({
-        title: displayName,
-        text: displayDesc,
-        url: window.location.href,
-      }).catch(() => {});
-    } else {
-      navigator.clipboard.writeText(window.location.href);
-      alert(isRtl ? "تم نسخ الرابط !" : "Lien copié dans le presse-papier !");
+  const shareUrl = (() => {
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('product', product.slug || product.id);
+      return url.toString();
+    } catch {
+      return window.location.href;
+    }
+  })();
+
+  const shareText = `${displayName} — ${product.price} ${t.currency}`;
+
+  const copyShareUrl = async () => {
+    let success = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(shareUrl);
+        success = true;
+      }
+    } catch {
+      success = false;
+    }
+
+    if (!success) {
+      try {
+        const textarea = document.createElement('textarea');
+        textarea.value = shareUrl;
+        textarea.setAttribute('readonly', '');
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        success = document.execCommand('copy');
+        document.body.removeChild(textarea);
+      } catch {
+        success = false;
+      }
+    }
+
+    if (success) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
     }
   };
 
+  const handleNativeShare = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: displayName,
+          text: shareText,
+          url: shareUrl,
+        });
+        setShareMenuOpen(false);
+        return;
+      } catch {
+        // Fallback to copying link if blocked by iframe or cancelled
+      }
+    }
+    await copyShareUrl();
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/60 backdrop-blur-sm overflow-y-auto"
+      onClick={onClose}
+    >
       <div
         className="relative w-full max-w-4xl bg-white rounded-2xl shadow-2xl overflow-hidden my-auto border border-[#EAE4DC]"
-        onClick={(e) => e.stopPropagation()}
+        onClick={(e) => {
+          e.stopPropagation();
+          if (shareMenuOpen) setShareMenuOpen(false);
+        }}
       >
         {/* Close Button */}
         <button
@@ -150,24 +221,122 @@ export const ProductDetailModal: React.FC<ProductDetailModalProps> = ({
                   {product.category.replace(/-/g, ' ')}
                 </span>
 
-                <div className="flex items-center gap-2">
+                <div className="relative flex items-center gap-2 pr-8 rtl:pr-0 rtl:pl-8">
                   <button
-                    onClick={handleShare}
-                    className="p-1.5 hover:text-[#2D2A26] rounded-full hover:bg-[#F7F4EE] transition-colors"
-                    title="Partager"
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setShareMenuOpen((prev) => !prev);
+                    }}
+                    className={`p-1.5 rounded-full transition-colors flex items-center gap-1 ${
+                      shareMenuOpen
+                        ? 'bg-[#2D2A26] text-white'
+                        : 'hover:text-[#2D2A26] hover:bg-[#F7F4EE]'
+                    }`}
+                    title={isRtl ? 'مشاركة المنتج' : 'Partager cet article'}
+                    aria-label="Partager"
                   >
                     <Share2 className="w-4 h-4" />
                   </button>
 
                   <button
+                    type="button"
                     onClick={() => onToggleFavorite(product.id)}
                     className={`p-1.5 rounded-full hover:bg-[#F7F4EE] transition-colors ${
                       isFavorite ? 'text-[#D4A39D]' : 'hover:text-[#D4A39D]'
                     }`}
                     title={t.favorites}
+                    aria-label={t.favorites}
                   >
                     <Heart className={`w-4 h-4 ${isFavorite ? 'fill-current' : ''}`} />
                   </button>
+
+                  {/* Interactive Share Popover */}
+                  {shareMenuOpen && (
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="absolute top-9 right-0 rtl:right-auto rtl:left-0 z-30 w-64 bg-white rounded-2xl border border-[#EAE4DC] shadow-xl p-3.5 space-y-2.5 text-xs animate-in fade-in zoom-in-95"
+                    >
+                      <div className="flex items-center justify-between border-b border-[#F5F2EC] pb-2">
+                        <span className="font-bold text-[#2D2A26]">
+                          {isRtl ? 'مشاركة المنتج' : 'Partager cet article'}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setShareMenuOpen(false)}
+                          className="p-0.5 text-[#7C756B] hover:text-[#2D2A26]"
+                        >
+                          <X className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(`${shareText}\n${shareUrl}`)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full px-3 py-2 rounded-xl bg-[#25D366]/10 hover:bg-[#25D366]/20 text-[#15803D] font-semibold flex items-center justify-between transition-colors"
+                        >
+                          <span className="flex items-center gap-2">
+                            <MessageCircle className="w-4 h-4" />
+                            <span>WhatsApp</span>
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+                        </a>
+
+                        <a
+                          href={`https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="w-full px-3 py-2 rounded-xl bg-[#1877F2]/10 hover:bg-[#1877F2]/20 text-[#1877F2] font-semibold flex items-center justify-between transition-colors"
+                        >
+                          <span className="flex items-center gap-2">
+                            <Share2 className="w-4 h-4" />
+                            <span>Facebook</span>
+                          </span>
+                          <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+                        </a>
+
+                        <button
+                          type="button"
+                          onClick={copyShareUrl}
+                          className={`w-full px-3 py-2 rounded-xl font-semibold flex items-center justify-between transition-colors ${
+                            copiedLink
+                              ? 'bg-[#70826E] text-white'
+                              : 'bg-[#FAF9F6] hover:bg-[#F2EDE4] text-[#2D2A26] border border-[#EAE4DC]'
+                          }`}
+                        >
+                          <span className="flex items-center gap-2">
+                            {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4 text-[#70826E]" />}
+                            <span>
+                              {copiedLink
+                                ? (isRtl ? 'تم نسخ الرابط !' : 'Lien copié !')
+                                : (isRtl ? 'نسخ الرابط' : 'Copier le lien')}
+                            </span>
+                          </span>
+                        </button>
+
+                        {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                          <button
+                            type="button"
+                            onClick={handleNativeShare}
+                            className="w-full px-3 py-2 rounded-xl bg-[#FAF9F6] hover:bg-[#F2EDE4] text-[#4A453F] font-medium flex items-center gap-2 border border-[#EAE4DC] transition-colors"
+                          >
+                            <Share2 className="w-3.5 h-3.5 text-[#8A9A86]" />
+                            <span>{isRtl ? 'خيارات أخرى...' : "Autres applications..."}</span>
+                          </button>
+                        )}
+                      </div>
+
+                      <input
+                        type="text"
+                        readOnly
+                        value={shareUrl}
+                        onFocus={(e) => e.currentTarget.select()}
+                        className="w-full px-2.5 py-1.5 bg-[#FAF9F6] border border-[#EAE4DC] rounded-lg text-[10px] font-mono text-[#7C756B] focus:outline-none"
+                      />
+                    </div>
+                  )}
                 </div>
               </div>
 
