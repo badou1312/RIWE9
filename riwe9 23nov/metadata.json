@@ -1,8 +1,0 @@
-{
-  "name": "Dar Alyssa - Linge de Maison & Décoration",
-  "description": "Boutique en ligne premium de linge de maison, parures de draps, housses de couette, peignoirs et accessoires en Tunisie.",
-  "requestFramePermissions": [],
-  "majorCapabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
-}
